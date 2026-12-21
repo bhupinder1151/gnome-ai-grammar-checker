@@ -216,6 +216,18 @@ class Robustness(Base):
         time.sleep(0.4)
         self.assertGreater(self.view('v._sheet.get_vadjustment().value'), 100)
 
+    def test_large_text_fits_the_screen(self):
+        interface = 'org.gnome.desktop.interface'
+        shell.gsettings(interface, 'text-scaling-factor', '1.5')
+        self.addCleanup(shell.gsettings, interface, 'text-scaling-factor', '1.0')
+        time.sleep(0.5)
+        self.correct()
+        shell.screenshot('large-text')
+        box = shell.js('(() => { const a = T.ext._indicator.menu.actor; const [x, y] = a.get_transformed_position(); '
+                       'const m = T.Main.layoutManager.primaryMonitor; return [x, y, x + a.width - m.width, y + a.height - m.height, m.width, m.height]; })()')
+        self.assertTrue(box[0] >= 0 and box[1] >= 0 and box[2] <= 0 and box[3] <= 0, box)
+        self.assert_not_cut_off()
+
     def test_unusual_texts(self):
         for text in ('👩‍👩‍👧 emoji 🎉 &amp; <b>', 'مرحبا بالعالم، كيف حالك؟', 'मैं घर जाता हूँ।', '你好世界。', 'a\u0001b \ufffe c', 'x' * 3000):
             FakeAI.script = [(200, {'candidates': [{'content': {'parts': [{'text': json.dumps(
@@ -339,6 +351,14 @@ class Errors(Base):
             self.assertIn(expected, self.status())
         shell.screenshot('error')
 
+    def test_error_keeps_keyboard_focus(self):
+        FakeAI.script = [(429, {})]
+        self.open(TYPED)
+        self.view('(v._submitBtn.grab_key_focus(), 0)')
+        shell.js('T.press([T.Clutter.KEY_Return]); 0')
+        wait(lambda: 'busy' in self.status(), 'the error')
+        self.assertTrue(shell.js('!!global.stage.key_focus && T.ext._assistantView.actor.contains(global.stage.key_focus)'))
+
     def test_gemini_refuses_text(self):
         for answer in ({'promptFeedback': {'blockReason': 'SAFETY'}}, {'candidates': [{'finishReason': 'SAFETY'}]}):
             FakeAI.script = [(200, answer)]
@@ -429,6 +449,28 @@ class History(Base):
             json.dump([entry, entry, {**entry, 'id': 'x'}], f)
         self.addCleanup(lambda: [os.remove(f) for f in glob.glob(HISTORY + '.damaged-*')])
         self.assertEqual(shell.js_async('T.ext._grammarService.historyService.getEntries().then(e => e.map(x => x.id))'), ['x'])
+
+    def test_show_older_keeps_focus(self):
+        os.makedirs(os.path.dirname(HISTORY), exist_ok=True)
+        with open(HISTORY, 'w') as f:
+            json.dump([{'id': str(i), 'timestamp': 1700000000, 'originalText': 'a', 'correctedText': 'b'} for i in range(60)], f)
+        self.open()
+        shell.js('T.ext._switchTab("history"); 0')
+        wait(lambda: shell.js('T.ext._historyView._rows.length') == 50, 'rows')
+        time.sleep(0.2)
+        shell.js('T.ext._historyView._moreBtn.grab_key_focus(); T.ext._historyView._moreBtn.emit("clicked", 0); 0')
+        time.sleep(0.3)
+        self.assertEqual(shell.js('T.ext._historyView._rows.findIndex(r => r.contains(global.stage.key_focus ?? global.stage))'), 50)
+
+    def test_impossible_date_does_not_break_the_list(self):
+        os.makedirs(os.path.dirname(HISTORY), exist_ok=True)
+        entry = {'originalText': 'a', 'correctedText': 'b'}
+        with open(HISTORY, 'w') as f:
+            json.dump([{**entry, 'id': '1', 'timestamp': 10 ** 15}, {**entry, 'id': '2', 'timestamp': 1700000000}], f)
+        self.open()
+        shell.js('T.ext._switchTab("history"); 0')
+        time.sleep(0.4)
+        self.assertEqual(shell.js('T.ext._historyView._rows.length'), 1)
 
     def test_hidden_list_is_not_rebuilt(self):
         self.correct()

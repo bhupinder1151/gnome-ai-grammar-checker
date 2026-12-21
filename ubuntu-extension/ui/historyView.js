@@ -45,7 +45,13 @@ export class HistoryView {
             can_focus: true,
             x_align: Clutter.ActorAlign.CENTER,
         });
-        this._moreBtn.connect('clicked', () => this._showMore());
+        this._moreBtn.connect('clicked', () => {
+            const first = this._shown;
+            this._showMore();
+            // The button may be hidden now, and the new entries come next anyway.
+            this._rows[first].get_first_child().grab_key_focus();
+        });
+        this._moreBtn.connect('key-focus-in', () => ensureActorVisibleInScrollView(this._scrollView, this._moreBtn));
         const page = new St.BoxLayout({ vertical: true, x_expand: true });
         page.add_child(this._list);
         page.add_child(this._moreBtn);

@@ -29,3 +29,5 @@ Changes made on the `auto-improve` branch, newest last. Decisions made without a
 - 03:35 Testing a key you have not saved yet now reminds you to save it.
 - 03:35 Damaged history entries without an ID can no longer be deleted together by accident.
 - 03:37 New checks found no problems: 5,000 random texts with odd characters, and turning the extension on and off 15 times without leaving anything behind.
+- 03:39 "Show older" moves the keyboard focus to the first newly shown entry, and one history entry with an impossible date no longer stops the whole list from showing.
+- 03:39 Checked that the popup fits the screen with text 1.5 times larger, and that an error leaves the keyboard focus in the popup.

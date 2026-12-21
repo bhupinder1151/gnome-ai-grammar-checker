@@ -2,7 +2,8 @@ import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 
 const isUsable = entry => typeof entry?.id === 'string' && typeof entry.originalText === 'string' &&
-    typeof entry.correctedText === 'string' && Number.isInteger(entry.timestamp);
+    typeof entry.correctedText === 'string' && Number.isInteger(entry.timestamp) &&
+    GLib.DateTime.new_from_unix_local(entry.timestamp) !== null; // null: out of range
 
 /**
  * HistoryService manages local chat history for the extension.
