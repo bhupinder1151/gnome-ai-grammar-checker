@@ -80,6 +80,15 @@ test('gives up quickly on garbage', () => {
         check(Math.min(...times) < 300, `${times} ms`);
     }
 });
+test('leaves out notes that say nothing', () => {
+    const why = 'Because.';
+    const { notes } = parseReply(JSON.stringify({ corrected: 'x', mistakes: [
+        { original: 'a', fixed: 'a', why }, { original: 'a', fixed: 'b', why: '' }, { original: 'a', fixed: 'b', why }] }));
+    check(notes.mistakes.length === 1, JSON.stringify(notes.mistakes));
+});
+test('ignores other objects after the answer', () => {
+    check(parseReply(`${JSON.stringify(full)} {"done": 1}`).correctedText === 'It works.', 'text');
+});
 test('never takes a draft for the answer', () => {
     const draft = '{"corrected": "draft"}';
     const template = 'I used the form {"corrected": "the complete corrected text"}';

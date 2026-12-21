@@ -68,6 +68,11 @@ test('marks single characters in scripts without spaces', () => {
     equal(changes('3時に行くます', '3時に行きます'), [['く', 'き']]);
     equal(changes('ฉันไปโรงเรียนทุกวน', 'ฉันไปโรงเรียนทุกวัน'), [['ว', 'วั']]);
 });
+test('counts words that were only added or only removed', () => {
+    equal(countChanges(diffTexts('I go to to school', 'I go to school')), 1);
+    equal(countChanges(diffTexts('I go school', 'I go to school')), 1);
+    equal(countChanges(diffTexts('I  go', 'I go')), 0);
+});
 test('marks a few changes in a very long text', () => {
     const words = Array.from({ length: 4000 }, (_, i) => `word${i}`);
     const changed = words.map((word, i) => i % 200 === 5 ? 'new' : word);

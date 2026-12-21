@@ -400,45 +400,6 @@ class History(Base):
         self.view('(v._onClear(), 0)')
         self.assertEqual(self.view('v._entry.get_text()'), '')
 
-    def test_large_history(self):
-        os.makedirs(os.path.dirname(HISTORY), exist_ok=True)
-        with open(HISTORY, 'w') as f:
-            json.dump([{'id': str(i), 'timestamp': 1700000000 - i * 9000, 'originalText': f'text {i}', 'correctedText': f'Text {i}.'}
-                       for i in range(1000)], f)
-        rows = 'T.ext._historyView._list.get_children().filter(c => c.style_class === "gnex-history-row").length'
-        self.open()
-        shell.js('T.ext._switchTab("history"); 0')
-        wait(lambda: shell.js(rows) > 0, 'rows')
-        self.assertEqual(shell.js(rows), 50)
-        self.assertEqual(shell.js('T.ext._historyView._countLabel.text'), '1000 corrections')
-        shell.js('T.ext._historyView._moreBtn.emit("clicked", 0); 0')
-        self.assertEqual(shell.js(rows), 100)
-        shell.screenshot('large-history')
-
-    def test_keyboard_use(self):
-        os.makedirs(os.path.dirname(HISTORY), exist_ok=True)
-        with open(HISTORY, 'w') as f:
-            json.dump([{'id': str(i), 'timestamp': 1700000000, 'originalText': f'text {i}', 'correctedText': f'Text {i}.'}
-                       for i in range(30)], f)
-        self.open()
-        shell.js('T.ext._switchTab("history"); 0')
-        time.sleep(0.5)
-        shell.js('T.rows = () => T.ext._historyView._list.get_children().filter(c => c.style_class === "gnex-history-row"); 0')
-        # Focus scrolls into view.
-        shell.js('T.rows()[25].get_last_child().grab_key_focus(); 0')
-        time.sleep(0.5)
-        self.assertGreater(shell.js('T.ext._historyView._scrollView.get_vadjustment().value'), 200)
-        # Deleting moves focus to the next entry.
-        shell.js('T.rows()[25].get_last_child().emit("clicked", 0); 0')
-        time.sleep(0.5)
-        self.assertEqual(len(self.history()), 29)
-        self.assertEqual(shell.js('T.rows().findIndex(r => r.get_last_child() === global.stage.key_focus)'), 25)
-        # Deleting the only entry leaves focus in the popup.
-        shell.js_async('T.ext._grammarService.historyService._change(e => e.slice(0, 1)).then(() => T.ext._historyView.refresh())')
-        shell.js('T.rows()[0].get_last_child().grab_key_focus(); T.rows()[0].get_last_child().emit("clicked", 0); 0')
-        time.sleep(0.5)
-        self.assertTrue(shell.js('global.stage.key_focus === T.ext._tabButtons.history'))
-
     def test_reopening_shows_the_current_list(self):
         self.correct()
         shell.js('T.ext._switchTab("history"); 0')
@@ -457,18 +418,6 @@ class History(Base):
         self.addCleanup(lambda: [os.remove(f) for f in glob.glob(HISTORY + '.damaged-*')])
         self.assertEqual(shell.js_async('T.ext._grammarService.historyService.getEntries().then(e => e.map(x => x.id))'), ['x'])
 
-    def test_show_older_keeps_focus(self):
-        os.makedirs(os.path.dirname(HISTORY), exist_ok=True)
-        with open(HISTORY, 'w') as f:
-            json.dump([{'id': str(i), 'timestamp': 1700000000, 'originalText': 'a', 'correctedText': 'b'} for i in range(60)], f)
-        self.open()
-        shell.js('T.ext._switchTab("history"); 0')
-        wait(lambda: shell.js('T.ext._historyView._rows.length') == 50, 'rows')
-        time.sleep(0.2)
-        shell.js('T.ext._historyView._moreBtn.grab_key_focus(); T.ext._historyView._moreBtn.emit("clicked", 0); 0')
-        time.sleep(0.3)
-        self.assertEqual(shell.js('T.ext._historyView._rows.findIndex(r => r.contains(global.stage.key_focus ?? global.stage))'), 50)
-
     def test_impossible_date_does_not_break_the_list(self):
         os.makedirs(os.path.dirname(HISTORY), exist_ok=True)
         entry = {'originalText': 'a', 'correctedText': 'b'}
@@ -479,10 +428,6 @@ class History(Base):
         time.sleep(0.4)
         self.assertEqual(shell.js('T.ext._historyView._rows.length'), 1)
 
-    def test_hidden_list_is_not_rebuilt(self):
-        self.correct()
-        self.assertEqual(shell.js('T.ext._historyView._list.get_n_children()'), 0)
-
     def test_unsent_texts_survive_several_opened_entries(self):
         self.correct()
         entry = json.dumps(self.history()[0])
@@ -492,31 +437,6 @@ class History(Base):
         self.view(f'(v.showEntry({entry}), 0)')
         texts = [self.view('(v._onClear(), v._entry.text)') for _ in range(3)]
         self.assertEqual(texts, ['changed old text', 'half written', ''])
-
-    def test_double_click_deletes_one_entry(self):
-        os.makedirs(os.path.dirname(HISTORY), exist_ok=True)
-        with open(HISTORY, 'w') as f:
-            json.dump([{'id': str(i), 'timestamp': 1700000000, 'originalText': 'a', 'correctedText': 'b'} for i in range(4)], f)
-        self.open()
-        shell.js('T.ext._switchTab("history"); 0')
-        time.sleep(0.4)
-        for _ in range(2):
-            shell.js('T.ext._historyView._rows[0].get_last_child().emit("clicked", 0); 0')
-            time.sleep(0.15)
-        time.sleep(0.3)
-        self.assertEqual(len(self.history()), 3)
-
-    def test_reopening_shows_one_page(self):
-        os.makedirs(os.path.dirname(HISTORY), exist_ok=True)
-        with open(HISTORY, 'w') as f:
-            json.dump([{'id': str(i), 'timestamp': 1700000000, 'originalText': 'a', 'correctedText': 'b'} for i in range(1000)], f)
-        rows = 'T.ext._historyView._rows.length'
-        self.open()
-        shell.js('T.ext._switchTab("history"); 0')
-        wait(lambda: shell.js(rows) == 50, 'rows')
-        shell.js('T.ext._historyView._showMore(950); 0')
-        shell.js('T.ext._switchTab("assistant"); T.ext._switchTab("history"); 0')
-        wait(lambda: shell.js(rows) == 50, 'one page of rows')
 
     def test_entry_from_older_version(self):
         self.open()
@@ -580,6 +500,88 @@ class History(Base):
         with open(HISTORY, 'w') as f:
             json.dump([None, {'id': 'y'}, good, {**good, 'timestamp': 'soon'}], f)
         self.assertEqual(shell.js_async('T.ext._grammarService.historyService.getEntries().then(e => e.length)'), 1)
+
+
+class HistoryList(Base):
+    def test_large_history(self):
+        os.makedirs(os.path.dirname(HISTORY), exist_ok=True)
+        with open(HISTORY, 'w') as f:
+            json.dump([{'id': str(i), 'timestamp': 1700000000 - i * 9000, 'originalText': f'text {i}', 'correctedText': f'Text {i}.'}
+                       for i in range(1000)], f)
+        rows = 'T.ext._historyView._list.get_children().filter(c => c.style_class === "gnex-history-row").length'
+        self.open()
+        shell.js('T.ext._switchTab("history"); 0')
+        wait(lambda: shell.js(rows) > 0, 'rows')
+        self.assertEqual(shell.js(rows), 50)
+        self.assertEqual(shell.js('T.ext._historyView._countLabel.text'), '1000 corrections')
+        shell.js('T.ext._historyView._moreBtn.emit("clicked", 0); 0')
+        self.assertEqual(shell.js(rows), 100)
+        shell.screenshot('large-history')
+
+    def test_reopening_shows_one_page(self):
+        os.makedirs(os.path.dirname(HISTORY), exist_ok=True)
+        with open(HISTORY, 'w') as f:
+            json.dump([{'id': str(i), 'timestamp': 1700000000, 'originalText': 'a', 'correctedText': 'b'} for i in range(1000)], f)
+        rows = 'T.ext._historyView._rows.length'
+        self.open()
+        shell.js('T.ext._switchTab("history"); 0')
+        wait(lambda: shell.js(rows) == 50, 'rows')
+        shell.js('T.ext._historyView._showMore(950); 0')
+        shell.js('T.ext._switchTab("assistant"); T.ext._switchTab("history"); 0')
+        wait(lambda: shell.js(rows) == 50, 'one page of rows')
+
+    def test_show_older_keeps_focus(self):
+        os.makedirs(os.path.dirname(HISTORY), exist_ok=True)
+        with open(HISTORY, 'w') as f:
+            json.dump([{'id': str(i), 'timestamp': 1700000000, 'originalText': 'a', 'correctedText': 'b'} for i in range(60)], f)
+        self.open()
+        shell.js('T.ext._switchTab("history"); 0')
+        wait(lambda: shell.js('T.ext._historyView._rows.length') == 50, 'rows')
+        time.sleep(0.2)
+        shell.js('T.ext._historyView._moreBtn.grab_key_focus(); T.ext._historyView._moreBtn.emit("clicked", 0); 0')
+        time.sleep(0.3)
+        self.assertEqual(shell.js('T.ext._historyView._rows.findIndex(r => r.contains(global.stage.key_focus ?? global.stage))'), 50)
+
+    def test_keyboard_use(self):
+        os.makedirs(os.path.dirname(HISTORY), exist_ok=True)
+        with open(HISTORY, 'w') as f:
+            json.dump([{'id': str(i), 'timestamp': 1700000000, 'originalText': f'text {i}', 'correctedText': f'Text {i}.'}
+                       for i in range(30)], f)
+        self.open()
+        shell.js('T.ext._switchTab("history"); 0')
+        time.sleep(0.5)
+        shell.js('T.rows = () => T.ext._historyView._list.get_children().filter(c => c.style_class === "gnex-history-row"); 0')
+        # Focus scrolls into view.
+        shell.js('T.rows()[25].get_last_child().grab_key_focus(); 0')
+        time.sleep(0.5)
+        self.assertGreater(shell.js('T.ext._historyView._scrollView.get_vadjustment().value'), 200)
+        # Deleting moves focus to the next entry.
+        shell.js('T.rows()[25].get_last_child().emit("clicked", 0); 0')
+        time.sleep(0.5)
+        self.assertEqual(len(self.history()), 29)
+        self.assertEqual(shell.js('T.rows().findIndex(r => r.get_last_child() === global.stage.key_focus)'), 25)
+        # Deleting the only entry leaves focus in the popup.
+        shell.js_async('T.ext._grammarService.historyService._change(e => e.slice(0, 1)).then(() => T.ext._historyView.refresh())')
+        shell.js('T.rows()[0].get_last_child().grab_key_focus(); T.rows()[0].get_last_child().emit("clicked", 0); 0')
+        time.sleep(0.5)
+        self.assertTrue(shell.js('global.stage.key_focus === T.ext._tabButtons.history'))
+
+    def test_double_click_deletes_one_entry(self):
+        os.makedirs(os.path.dirname(HISTORY), exist_ok=True)
+        with open(HISTORY, 'w') as f:
+            json.dump([{'id': str(i), 'timestamp': 1700000000, 'originalText': 'a', 'correctedText': 'b'} for i in range(4)], f)
+        self.open()
+        shell.js('T.ext._switchTab("history"); 0')
+        time.sleep(0.4)
+        for _ in range(2):
+            shell.js('T.ext._historyView._rows[0].get_last_child().emit("clicked", 0); 0')
+            time.sleep(0.15)
+        time.sleep(0.3)
+        self.assertEqual(len(self.history()), 3)
+
+    def test_hidden_list_is_not_rebuilt(self):
+        self.correct()
+        self.assertEqual(shell.js('T.ext._historyView._list.get_n_children()'), 0)
 
 
 class DamagedHistory(Base):

@@ -40,3 +40,4 @@ Changes made on the `auto-improve` branch, newest last. Decisions made without a
 - 03:47 An unfinished draft inside an AI reply is never shown as the correction.
 - 03:47 A double-click on the bin deletes one history entry, not two. The history opens with 50 entries again after "Show older". A timestamp that is too large no longer blocks the history.
 - 03:47 Known limit: deleting a single entry does not remove its text from a copy kept from a damaged file. "Clear all" does.
+- 03:49 Tested the tests: of 79 deliberate faults in the text comparison, reply reading and networking code, 70 were caught. Added checks for the 5 real gaps; the other 4 faults change nothing you could notice.
