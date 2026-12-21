@@ -1,5 +1,7 @@
 # Architecture & Product Requirements Document (PRD)
 
+> **Original design document.** The finished code differs in file names, interfaces, models and prompt. For how it works now, see the [Developer Guide](DEVELOPER_GUIDE.md).
+
 ## Project: Ubuntu GNEX Grammar Assistant Extension
 **Repository Component**: `ubuntu-extension/`  
 **Target Platform**: Ubuntu 24.04 LTS (GNOME Shell 46)  

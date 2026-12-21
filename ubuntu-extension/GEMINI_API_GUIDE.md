@@ -1,5 +1,7 @@
 # Google Gemini API Integration Guide (Google AI Studio)
 
+> **Original design document.** The finished code differs in file names, interfaces, models and prompt. For how it works now, see the [Developer Guide](DEVELOPER_GUIDE.md).
+
 This document details how to integrate the **Google Gemini API** into the Ubuntu extension, including REST endpoints, authentication, prompt engineering for grammar correction, and native GJS (`Soup 3.0`) networking code.
 
 ---

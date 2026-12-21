@@ -46,3 +46,4 @@ Changes made on the `auto-improve` branch, newest last. Decisions made without a
 - 03:58 Read the GNOME extension store's current rules and added a test for those that can be checked. AI-assisted code is allowed there, but you must be able to explain it, and unnecessary code is rejected.
 - 03:58 Shorter code with the same behaviour in `extension.js` and `secretService.js`. The version number is gone from `metadata.json`, because the store sets it.
 - 03:58 **Choice**: moved the unused `grammar-assistant-symbolic.svg` to `ubuntu-extension/design/`, so that it is not in the package. Nothing was deleted.
+- 03:59 Marked the two original design documents as such, because the finished code differs from them.
