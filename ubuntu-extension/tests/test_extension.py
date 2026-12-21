@@ -148,8 +148,14 @@ class Popup(Base):
 
     def test_ctrl_enter(self):
         self.open('i goes')
-        shell.js('T.ctrlEnter(); 0')
+        shell.js('T.press([T.Clutter.KEY_Control_L, T.Clutter.KEY_Return]); 0')
         wait(lambda: self.view('v._result !== null'), 'a result')
+
+    def test_shortcut_opens_and_closes(self):
+        for expected in (True, False, True):
+            shell.js('T.press([T.Clutter.KEY_Super_L, T.Clutter.KEY_Alt_L, T.Clutter.KEY_g]); 0')
+            wait(lambda: shell.js('T.ext._indicator.menu.isOpen') == expected, f'the popup to be open: {expected}', 3)
+            time.sleep(0.3)
 
     def test_answer_while_closed_is_not_cut_off(self):
         FakeAI.delay = 0.6
@@ -307,6 +313,14 @@ class Settings(Base):
         self.assertEqual(self.get('active-provider'), "'openrouter'")
         self.assertEqual(self.get('writing-style'), "'original'")
         self.assertEqual(self.get('explain-mistakes'), 'false')
+
+    def test_shortcut_needs_a_modifier(self):
+        for typed, saved in [('g', '<Super><Alt>g'), ('<Shift>g', '<Super><Alt>g'), ('nonsense', '<Super><Alt>g'),
+                             ('<Control><Alt>k', '<Control><Alt>k'), ('F9', 'F9')]:
+            self.js(f'row("Toggle Popup Shortcut").text = {json.dumps(typed)}; 0')
+            time.sleep(0.15)
+            self.assertEqual(self.get('shortcut-toggle').replace('<Primary>', '<Control>'), f"['{saved}']", typed)
+            self.assertEqual(self.js('row("Toggle Popup Shortcut").has_css_class("error")'), typed != saved, typed)
 
     def test_all_texts_show(self):
         with open(f'{OUTPUT}/session.log') as f:

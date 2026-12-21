@@ -59,7 +59,8 @@ export default class GrammarAssistantExtension extends Extension {
                 'shortcut-toggle',
                 this._settings,
                 Meta.KeyBindingFlags.IGNORE_AUTOREPEAT,
-                Shell.ActionMode.NORMAL | Shell.ActionMode.OVERVIEW,
+                // POPUP: the shortcut also closes the popup.
+                Shell.ActionMode.NORMAL | Shell.ActionMode.OVERVIEW | Shell.ActionMode.POPUP,
                 () => this._toggleMenu()
             );
         } catch (e) {

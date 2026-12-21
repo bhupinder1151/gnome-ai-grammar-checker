@@ -111,13 +111,17 @@ export default class GrammarAssistantPreferences extends ExtensionPreferences {
 
         // Validate and apply shortcut changes
         shortcutEntryRow.connect('changed', () => {
-            const text = shortcutEntryRow.get_text().trim();
-            if (!text) return;
+            const [parsed, key, mods] = Gtk.accelerator_parse(shortcutEntryRow.get_text().trim());
+            // Without Ctrl, Alt or Super, the shortcut would block a normal key everywhere.
+            const strong = Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.ALT_MASK | Gdk.ModifierType.SUPER_MASK;
+            const isFunctionKey = key >= Gdk.KEY_F1 && key <= Gdk.KEY_F35;
+            const valid = parsed && key !== 0 && ((mods & strong) !== 0 || isFunctionKey);
 
-            const [valid, key, mods] = Gtk.accelerator_parse(text);
-            if (valid && key !== 0) {
-                const canonicalName = Gtk.accelerator_name(key, mods);
-                settings.set_strv('shortcut-toggle', [canonicalName]);
+            if (valid) {
+                shortcutEntryRow.remove_css_class('error');
+                settings.set_strv('shortcut-toggle', [Gtk.accelerator_name(key, mods)]);
+            } else {
+                shortcutEntryRow.add_css_class('error');
             }
         });
 

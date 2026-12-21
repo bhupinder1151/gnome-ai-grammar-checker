@@ -21,8 +21,10 @@ globalThis.T = {};
     T.clip = () => new Promise(r => T.St.Clipboard.get_default().get_text(T.St.ClipboardType.CLIPBOARD, (_c, t) => r(t)));
     const seat = Clutter.get_default_backend().get_default_seat();
     T.kbd = seat.create_virtual_device(Clutter.InputDeviceType.KEYBOARD_DEVICE);
-    T.ctrlEnter = () => { for (const [k, s] of [[Clutter.KEY_Control_L, 1], [Clutter.KEY_Return, 1], [Clutter.KEY_Return, 0], [Clutter.KEY_Control_L, 0]])
-        T.kbd.notify_keyval(GLib.get_monotonic_time(), k, s); };
+    T.press = keys => {
+        for (const key of keys) T.kbd.notify_keyval(GLib.get_monotonic_time(), key, 1);
+        for (const key of keys.toReversed()) T.kbd.notify_keyval(GLib.get_monotonic_time(), key, 0);
+    };
     T.shot = async path => {
         const stream = Gio.File.new_for_path(path).replace(null, false, 0, null);
         await new Promise(r => new Shell.Screenshot().screenshot(false, stream, (o, res) => { o.screenshot_finish(res); r(); }));
