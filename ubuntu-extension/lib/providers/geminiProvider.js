@@ -13,14 +13,17 @@ export const GEMINI_MODELS = [
 // New API keys cannot use these any more.
 const RETIRED = /^gemini-[12]\./;
 
+const usableModel = model => !model || RETIRED.test(model) ? GEMINI_MODELS[0] : model;
+
+const REFUSALS = ['SAFETY', 'PROHIBITED_CONTENT', 'BLOCKLIST', 'SPII', 'RECITATION'];
+
 export class GeminiProvider extends BaseAIProvider {
     constructor() {
         super('gemini', 'Google Gemini', 'https://generativelanguage.googleapis.com/v1beta');
     }
 
     async complete(prompt, text, apiKey, { model, cancellable } = {}) {
-        if (!model || RETIRED.test(model))
-            model = GEMINI_MODELS[0];
+        model = usableModel(model);
         const body = await this._generate(model, apiKey, cancellable, {
             system_instruction: { parts: [{ text: prompt }] },
             contents: [{ role: 'user', parts: [{ text }] }],
@@ -38,13 +41,15 @@ export class GeminiProvider extends BaseAIProvider {
             .filter(part => part.text && !part.thought)
             .map(part => part.text)
             .join('');
+        if (!reply && (body.promptFeedback?.blockReason || REFUSALS.includes(candidate?.finishReason)))
+            throw new Error('Gemini refused to correct this text.');
         if (!reply)
             throw new Error('Gemini sent an empty reply. Try again.');
         return { text: reply, model };
     }
 
     async testKey(apiKey, { model } = {}) {
-        await this._generate(model || GEMINI_MODELS[0], apiKey, null, {
+        await this._generate(usableModel(model), apiKey, null, {
             contents: [{ role: 'user', parts: [{ text: 'Respond with OK.' }] }],
             generationConfig: { maxOutputTokens: 120 },
         });

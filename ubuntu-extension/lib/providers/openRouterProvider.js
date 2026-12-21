@@ -70,4 +70,9 @@ export class OpenRouterProvider extends BaseAIProvider {
             .map(model => model.id)
             .sort();
     }
+
+    _error(status, detail) {
+        // 401 means a bad key. 403 means the text or the request was refused.
+        return status === 403 ? new Error(`OpenRouter refused the request: ${detail}`) : super._error(status, detail);
+    }
 }

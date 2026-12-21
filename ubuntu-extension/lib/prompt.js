@@ -49,6 +49,11 @@ OUTPUT
 ${explain ? EXPLAIN : CORRECT_ONLY}`;
 }
 
+// Weaker models often put real line breaks inside JSON strings, which is not valid.
+const escapeControlCharacters = json => json.replace(/"(?:[^"\\]|\\.)*"/gs, string =>
+    // eslint-disable-next-line no-control-regex
+    string.replace(/[\u0000-\u001f]/g, character => JSON.stringify(character).slice(1, -1)));
+
 const asText = value => typeof value === 'string' ? value.trim() : '';
 const asList = value => Array.isArray(value) ? value : [];
 
@@ -61,7 +66,7 @@ export function parseReply(raw) {
     const end = raw.lastIndexOf('}');
     let reply = null;
     try {
-        reply = JSON.parse(raw.slice(start, end + 1));
+        reply = JSON.parse(escapeControlCharacters(raw.slice(start, end + 1)));
     } catch {
         // Reported below.
     }

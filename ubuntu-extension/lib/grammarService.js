@@ -32,6 +32,9 @@ export class GrammarService {
             cancellable,
         });
         const { correctedText, notes } = parseReply(reply.text);
+        // Some models list mistakes that are not there.
+        if (correctedText === text)
+            notes.mistakes = [];
         cancellable?.set_error_if_cancelled();
 
         return this.historyService.addEntry({
