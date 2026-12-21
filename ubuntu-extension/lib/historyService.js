@@ -1,6 +1,9 @@
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 
+const isUsable = entry => typeof entry?.originalText === 'string' &&
+    typeof entry.correctedText === 'string' && Number.isInteger(entry.timestamp);
+
 /**
  * HistoryService manages local chat history for the extension.
  * Persists data to ~/.local/share/grammar-assistant/history.json
@@ -33,7 +36,7 @@ export class HistoryService {
     /** @returns {Promise<Array>} saved corrections, newest first; empty if they cannot be read */
     async getEntries() {
         try {
-            return this._parse(await this._read());
+            return this._parse(await this._read()).filter(isUsable);
         } catch (error) {
             console.error('[GrammarAssistant] Error loading history:', error);
             return [];
@@ -63,9 +66,7 @@ export class HistoryService {
         const entries = JSON.parse(json);
         if (!Array.isArray(entries))
             throw new Error('The history file does not hold a list');
-        // One bad entry must not hide the others.
-        return entries.filter(entry => typeof entry?.originalText === 'string' &&
-            typeof entry.correctedText === 'string' && Number.isInteger(entry.timestamp));
+        return entries;
     }
 
     /** Runs changes one after another, so that none of them is lost. */
@@ -77,11 +78,13 @@ export class HistoryService {
             try {
                 entries = this._parse(json);
             } catch (error) {
-                console.error('[GrammarAssistant] Keeping a copy of the damaged history:', error);
-                this._historyFile.set_display_name(`history.json.damaged-${GLib.get_real_time()}`, null);
-                entries = [];
+                console.error('[GrammarAssistant] The history is damaged:', error);
+                entries = null;
             }
-            await this._saveEntries(update(entries));
+            // Saving would lose whatever cannot be used, so keep the old file.
+            if (!entries?.every(isUsable))
+                this._historyFile.set_display_name(`history.json.damaged-${GLib.get_real_time()}`, null);
+            await this._saveEntries(update((entries ?? []).filter(isUsable)));
         });
         this._lastChange = change.catch(() => {});
         return change;

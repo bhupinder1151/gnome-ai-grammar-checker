@@ -119,7 +119,11 @@ export default class GrammarAssistantExtension extends Extension {
         mainContainer.add_child(header);
 
         // --- Views ---
-        this._assistantView = new AssistantView(this._grammarService, () => this._historyView?.refresh());
+        this._assistantView = new AssistantView(this._grammarService, () => {
+            // The list is built when the tab is opened.
+            if (this._currentTab === 'history')
+                this._historyView.refresh();
+        });
         if (this._sheetState)
             this._assistantView.restore(this._sheetState);
         mainContainer.add_child(this._assistantView.actor);

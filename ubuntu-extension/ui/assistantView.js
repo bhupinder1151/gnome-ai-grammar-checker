@@ -78,12 +78,8 @@ export class AssistantView {
                 this._showHint();
         });
         text.connect('cursor-changed', () => this._scrollToCursor());
-        text.connect('notify::has-focus', () => {
-            if (text.has_focus)
-                this._sheet.add_style_class_name('gnex-sheet-focused');
-            else
-                this._sheet.remove_style_class_name('gnex-sheet-focused');
-        });
+        text.connect('key-focus-in', () => this._sheet.add_style_class_name('gnex-sheet-focused'));
+        text.connect('key-focus-out', () => this._sheet.remove_style_class_name('gnex-sheet-focused'));
         this._sheet.connect('button-press-event', () => {
             if (!this._result)
                 this._entry.grab_key_focus();
@@ -256,7 +252,9 @@ export class AssistantView {
             this._showResult(entry);
             if (!saved)
                 this._setStatus(`${this._status.text.replace(/\.$/, '')}. Could not save it to your history.`);
-            this.focusInput();
+            // While the popup is closed or shows History, focus belongs elsewhere.
+            if (this.actor.mapped)
+                this.focusInput();
         } catch (error) {
             if (cancellable.is_cancelled())
                 return;

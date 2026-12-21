@@ -164,8 +164,25 @@ class Popup(Base):
         self.view('(v._submit(), 0)')
         shell.js('T.ext._indicator.menu.close(); 0')
         wait(lambda: self.view('v._result !== null'), 'a result')
+        self.assertFalse(shell.js('!!global.stage.key_focus && T.ext._assistantView.actor.contains(global.stage.key_focus)'),
+                         'the closed popup took the keyboard')
         self.open()
         self.assert_not_cut_off()
+
+    def test_answer_does_not_take_focus_from_history(self):
+        FakeAI.delay = 0.6
+        self.open(TYPED)
+        self.view('(v._submit(), 0)')
+        shell.js('T.ext._switchTab("history"); T.ext._tabButtons.history.grab_key_focus(); 0')
+        wait(lambda: self.view('v._result !== null'), 'a result')
+        self.assertTrue(shell.js('global.stage.key_focus === T.ext._tabButtons.history'))
+
+    def test_sheet_shows_focus(self):
+        self.open()
+        focused = 'v._sheet.has_style_class_name("gnex-sheet-focused")'
+        self.assertTrue(self.view(focused))
+        shell.js('T.ext._tabButtons.history.grab_key_focus(); 0')
+        self.assertFalse(self.view(focused))
 
     def test_cancel(self):
         FakeAI.delay = 0.6
@@ -331,6 +348,25 @@ class History(Base):
         self.view('(v._onClear(), 0)')
         self.assertEqual(self.view('v._entry.get_text()'), '')
 
+    def test_large_history(self):
+        os.makedirs(os.path.dirname(HISTORY), exist_ok=True)
+        with open(HISTORY, 'w') as f:
+            json.dump([{'id': str(i), 'timestamp': 1700000000 - i * 9000, 'originalText': f'text {i}', 'correctedText': f'Text {i}.'}
+                       for i in range(1000)], f)
+        rows = 'T.ext._historyView._list.get_children().filter(c => c.style_class === "gnex-history-row").length'
+        self.open()
+        shell.js('T.ext._switchTab("history"); 0')
+        wait(lambda: shell.js(rows) > 0, 'rows')
+        self.assertEqual(shell.js(rows), 50)
+        self.assertEqual(shell.js('T.ext._historyView._countLabel.text'), '1000 corrections')
+        shell.js('T.ext._historyView._moreBtn.emit("clicked", 0); 0')
+        self.assertEqual(shell.js(rows), 100)
+        shell.screenshot('large-history')
+
+    def test_hidden_list_is_not_rebuilt(self):
+        self.correct()
+        self.assertEqual(shell.js('T.ext._historyView._list.get_n_children()'), 0)
+
     def test_entry_from_older_version(self):
         self.open()
         shell.js('T.ext._assistantView.showEntry({originalText: "i goes", correctedText: "I go", changes: "| a | b |"}); 0')
@@ -360,8 +396,17 @@ class History(Base):
         time.sleep(0.3)
         self.click_clear_all()
         self.assertEqual(len(self.history()), 1)
+        time.sleep(0.4)
         self.click_clear_all()
         self.assertEqual(self.history(), [])
+
+    def test_double_click_does_not_clear(self):
+        self.correct()
+        shell.js('T.ext._switchTab("history"); 0')
+        time.sleep(0.3)
+        shell.js('for (const _ of [1, 2]) T.ext._historyView._clearAllBtn.emit("clicked", 0); 0')
+        time.sleep(0.3)
+        self.assertEqual(len(self.history()), 1)
 
     def test_limit(self):
         shell.setting('history-max-items', '2')
@@ -388,6 +433,16 @@ class History(Base):
 
 class DamagedHistory(Base):
     expect_errors = True
+
+    def test_entries_that_cannot_be_shown_are_kept(self):
+        os.makedirs(os.path.dirname(HISTORY), exist_ok=True)
+        with open(HISTORY, 'w') as f:
+            json.dump([{'correctedText': 'no original'}], f)
+        self.correct()
+        self.assertEqual(len(self.history()), 1)
+        kept = glob.glob(HISTORY + '.damaged-*')
+        self.addCleanup(lambda: [os.remove(f) for f in kept])
+        self.assertEqual([json.load(open(f)) for f in kept], [[{'correctedText': 'no original'}]])
 
     def test_correction_is_shown_when_it_cannot_be_saved(self):
         folder = os.path.dirname(HISTORY)

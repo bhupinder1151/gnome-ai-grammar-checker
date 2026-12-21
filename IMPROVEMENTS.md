@@ -13,3 +13,8 @@ Changes made on the `auto-improve` branch, newest last. Decisions made without a
 - 03:23 Opening a history entry no longer throws away text you had not sent; "Clear" brings it back.
 - 03:23 Long texts now get marks too (tested with 4,000 words). Before, texts over about 700 words often had none. Also added tests for emoji, Arabic, Hindi, Chinese and very long words.
 - 03:26 Settings messages now appear at once instead of waiting up to 5 seconds for the previous one. Added tests for "Test Key" and "Load List".
+- 03:29 A fresh code review ran on the whole branch. The next lines fix what it found; each problem was first reproduced with a test.
+- 03:29 An answer that arrives while the popup is closed no longer takes the keyboard away from the app you are typing in.
+- 03:29 The sheet's focus outline works, a double-click no longer clears the history, and history entries that cannot be shown are kept in a copy.
+- 03:29 Large histories load 50 entries at a time, and the list is only built when you open it. The longest possible pause while comparing texts is about four times shorter.
+- 03:29 Marks are now precise in Japanese, Chinese and Thai, also when mixed with English words.

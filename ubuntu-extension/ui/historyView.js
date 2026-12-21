@@ -3,11 +3,16 @@ import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
 import Pango from 'gi://Pango';
 
+const DOUBLE_CLICK_MS = 400;
+const PAGE_SIZE = 50;
+
 /** Saved corrections, newest first, grouped by day. */
 export class HistoryView {
     constructor(historyService, onOpen) {
         this._historyService = historyService;
         this._onOpen = onOpen;
+        this._entries = [];
+        this._shown = 0; // how many of them are in the list
         this._copiedBtn = null;
         this._copyTimeoutId = null;
         this._confirmTimeoutId = null; // set while 'Clear all' waits for a second click
@@ -26,7 +31,17 @@ export class HistoryView {
         this._scrollView.set_policy(St.PolicyType.NEVER, St.PolicyType.AUTOMATIC);
         this._scrollView.set_overlay_scrollbars(false);
         this._list = new St.BoxLayout({ vertical: true, x_expand: true });
-        this._scrollView.set_child(this._list);
+        this._moreBtn = new St.Button({
+            label: 'Show older',
+            style_class: 'gnex-btn',
+            can_focus: true,
+            x_align: Clutter.ActorAlign.CENTER,
+        });
+        this._moreBtn.connect('clicked', () => this._showMore());
+        const page = new St.BoxLayout({ vertical: true, x_expand: true });
+        page.add_child(this._list);
+        page.add_child(this._moreBtn);
+        this._scrollView.set_child(page);
         this.actor.add_child(this._scrollView);
 
         const footer = new St.BoxLayout({ style_class: 'gnex-actions', x_expand: true });
@@ -60,15 +75,25 @@ export class HistoryView {
             : entries.length === 1 ? '1 correction' : `${entries.length} corrections`);
         this._scrollView.visible = entries.length > 0;
 
-        let currentDay = null;
-        for (const entry of entries) {
+        this._entries = entries;
+        this._lastDay = null;
+        const count = Math.max(PAGE_SIZE, this._shown);
+        this._shown = 0;
+        this._showMore(count);
+    }
+
+    // Building many rows at once would freeze the desktop for a moment.
+    _showMore(count = PAGE_SIZE) {
+        for (const entry of this._entries.slice(this._shown, this._shown + count)) {
             const day = this._dayName(entry.timestamp);
-            if (day !== currentDay) {
+            if (day !== this._lastDay) {
                 this._list.add_child(new St.Label({ text: day, style_class: 'gnex-history-day' }));
-                currentDay = day;
+                this._lastDay = day;
             }
             this._list.add_child(this._createRow(entry));
         }
+        this._shown = Math.min(this._shown + count, this._entries.length);
+        this._moreBtn.visible = this._shown < this._entries.length;
     }
 
     _dayName(timestamp) {
@@ -119,10 +144,13 @@ export class HistoryView {
 
     _onClearAll() {
         if (this._confirmTimeoutId) {
+            if (GLib.get_monotonic_time() - this._askedAt < DOUBLE_CLICK_MS * 1000)
+                return;
             this._resetClearAll();
             this._change(() => this._historyService.clear());
             return;
         }
+        this._askedAt = GLib.get_monotonic_time();
         this._clearAllBtn.set_label('Click again to delete all');
         this._clearAllBtn.add_style_class_name('gnex-btn-danger');
         this._confirmTimeoutId = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 4, () => {
