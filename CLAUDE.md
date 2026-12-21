@@ -41,7 +41,7 @@ The code runs in two separate processes that share only GSettings, the GNOME Key
 
 Modules in `lib/` are imported by both, so they may only use neutral libraries (Gio, GLib, Soup, Secret).
 
-Request flow: `AssistantView._submit` → `GrammarService.fixGrammar` → key from `SecretService` → `buildPrompt` → `provider.complete` → `parseReply` → `HistoryService.addEntry`. The saved entry is what the view shows, and a callback wired in `extension.js` refreshes `HistoryView`.
+Request flow: `AssistantView._submit` → `GrammarService.fixGrammar` → key from `SecretService` → `buildPrompt` → `provider.complete` → `parseReply` → `HistoryService.addEntry`. `addEntry` returns `{ entry, saved }`: a correction is shown even when it could not be saved. `HistoryView` is built only while it is visible.
 
 Views are plain classes exposing an `actor` property, not GObject subclasses.
 
@@ -53,7 +53,9 @@ Views are plain classes exposing an `actor` property, not GObject subclasses.
 - **Provider IDs** are used for the `active-provider` value, the `<id>-model` setting and the keyring attribute. `DEVELOPER_GUIDE.md` lists the steps for adding one.
 - **OpenRouter**: "Automatic" sends a chain of free models, because single ones are often rate-limited. Reasoning is turned off, since it takes replies from about 5 seconds to 40; models that require it are retried with it on.
 - **HTTP status**: use `message.status_code`. `get_status()` throws for codes Soup does not list, such as 429.
-- **History** is read from disk every time, because the preferences process can change the file too.
+- **History** is read from disk every time, because the preferences process can change the file too. Entries that `isUsable` rejects are never shown, and the old file is kept as `history.json.damaged-<time>` before it is overwritten.
+- **Screen lock** disables extensions, so `disable()` keeps the sheet's `state` in memory and `_buildMenu` restores it.
+- **Focus**: only take keyboard focus while the actor is mapped. Otherwise a late reply takes the keyboard from the app in use. When a focused actor is destroyed or hidden, move the focus on.
 
 ### GNOME 46 constraints
 

@@ -22,11 +22,9 @@ ubuntu-extension/
 ├── reload.sh               # Installs the current code and shows recent messages
 ├── pack.sh                 # Distribution packager for extensions.gnome.org
 ├── install.sh              # Full local installation and compilation script
-├── icons/                  # Circular top-panel badge icons (16px to 256px)
-│   ├── grammar-assistant.png
-│   └── grammar-assistant-[16|24|32|48|64|128|256].png
+├── icons/                  # The top-panel icon
 ├── lib/
-│   ├── grammarService.js   # Orchestrator & model auto-healing coordinator
+│   ├── grammarService.js   # Asks the chosen service and saves the result
 │   ├── prompt.js           # Instructions for the AI, and how its reply is read
 │   ├── http.js             # Sends requests
 │   ├── markup.js           # Compares texts and draws proofreader's marks
@@ -53,22 +51,11 @@ ubuntu-extension/
 #### A. Replacing the Icon Image
 - **Directory**: `icons/`
 - **Main file**: `icons/grammar-assistant.png` (64x64 or 128x128 PNG)
-- **Multi-res variants**: `icons/grammar-assistant-[16|24|32|48|64|128|256].png`
 - **Design rule**: Use a circular shape with transparent background outside the circle. Keep the inner artwork high-contrast so it stands out against dark top panels.
-- **Regenerating sizes**: You can quickly generate all downscaled sizes from a high-res source using Python:
-  ```bash
-  python3 -c "
-  from PIL import Image
-  src = Image.open('icons/grammar-assistant-256.png')
-  for s in [16, 24, 32, 48, 64, 128]:
-      src.resize((s, s), Image.Resampling.LANCZOS).save(f'icons/grammar-assistant-{s}.png')
-  src.resize((64, 64), Image.Resampling.LANCZOS).save('icons/grammar-assistant.png')
-  "
-  ```
 
 #### B. Indicator Size and Behavior in GNOME Shell
 - **File**: `extension.js`
-- **Lines ~24–33**:
+- **Where**: `enable()`
   ```javascript
   const iconPath = GLib.build_filenamev([this.path, 'icons', 'grammar-assistant.png']);
   const icon = new St.Icon({
@@ -129,7 +116,7 @@ gjs -m tests/markup.test.js
 | **Keyring schema** | `lib/secretService.js` | One key per provider ID |
 | **Key and model rows** | `prefs.js` | `_createProviderGroup` |
 | **Shortcut Configuration** | `prefs.js` (`shortcutEntryRow`) | Parses GTK accelerators and saves to GSettings `shortcut-toggle` |
-| **About & Credits Group** | `prefs.js` (lines ~260–275) | Contains "GNEX Grammar Assistant Extension" and **"Made using AI and me" / "Bhupinder Singh"** |
+| **About & Credits Group** | `prefs.js` (`aboutGroup`) | Shows the version and **"Made using AI and me" / "Bhupinder Singh"** |
 
 ---
 
@@ -149,7 +136,7 @@ To add a service:
 ## How to Test Edits
 
 ### In Docker
-`./tests/run.sh` runs every test in a real GNOME Shell, and `./tests/app.sh` opens the extension in a window. Both use your current code, and neither installs anything.
+`./tests/run.sh` runs every test in a real GNOME Shell, and `./tests/app.sh` opens the extension in a window. Both use your current code, and neither installs anything. The parts of `lib/` that do not need GNOME Shell also have quick tests: `gjs -m tests/markup.test.js`, `prompt.test.js` and `http.test.js`.
 
 ### On Your Own Desktop
 ```bash

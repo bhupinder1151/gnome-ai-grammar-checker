@@ -6,7 +6,7 @@ A native GNOME Shell 46 extension for Ubuntu 24.04 LTS that provides quick, AI-p
 
 ## Features
 
-- 🚀 **Top Panel Quick Access**: Click the top panel icon or press your custom keyboard shortcut (default: `Super+Alt+G`) to open the chat interface.
+- 🚀 **Top Panel Quick Access**: Click the top panel icon or press your custom keyboard shortcut (default: `Super+Alt+G`) to open the popup.
 - ⚡ **Gemini or OpenRouter**: Use your own Google Gemini key, or an OpenRouter key with free models. Each service has its own key and model.
 - 🎓 **Explains Your Mistakes**: Shows why each change was made, more natural ways to say it and a short tip. You can turn this off.
 - 💬 **Writing Style**: Simple, semi-formal workplace English, or keep your own tone.
@@ -44,9 +44,9 @@ cd ubuntu-extension
 ## Usage
 
 1. Click the text editor icon in the top right panel (or press `Super+Alt+G`).
-2. Type or paste your unpolished text into the prompt field.
+2. Type or paste your unpolished text on the sheet.
 3. Press **`Ctrl+Enter`** or click **`Correct`**.
-4. Review the marked changes and click **`Copy`** to copy the clean text, or **`Edit`** to go back to what you typed.
+4. Review the marked changes, then click **`Copy`** to copy the clean text, or **`Edit`** to go back to what you typed.
 5. Click the **History** tab anytime to re-copy a past correction, or click one to see it with its marks.
 
 ---

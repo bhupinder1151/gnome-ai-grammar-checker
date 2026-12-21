@@ -33,3 +33,4 @@ Changes made on the `auto-improve` branch, newest last. Decisions made without a
 - 03:39 Checked that the popup fits the screen with text 1.5 times larger, and that an error leaves the keyboard focus in the popup.
 - 03:41 Replies where the AI adds comments or a draft around its answer can now be read, and a broken reply cannot freeze the desktop.
 - 03:41 If the keyring cannot be opened, the message says so in plain words.
+- 03:41 Corrected the guides: removed icon sizes that do not exist, wrong line numbers, and the claim that turning the extension off and on loads changed JavaScript.

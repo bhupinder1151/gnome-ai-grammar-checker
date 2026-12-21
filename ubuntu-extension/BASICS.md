@@ -48,7 +48,7 @@ ubuntu-extension/
 ├── prefs.js                # Preferences UI (Settings dialog)
 ├── stylesheet.css          # Custom styling for UI elements
 └── schemas/                # GSettings configuration schema
-    └── org.gnome.shell.extensions.grammar-assistant.gschema.xml
+    └── org.gnome.shell.extensions.bhupinder1151.grammar-assistant.gschema.xml
 ```
 
 ### 1. `metadata.json`
@@ -84,7 +84,7 @@ export default class GrammarAssistantExtension extends Extension {
 
 ### 3. `prefs.js`
 Renders the Settings window using **GTK 4** and **Libadwaita** (`Adw`):
-- Users open this via Ubuntu Extensions app or right-clicking the panel icon -> Settings.
+- Users open this via Ubuntu Extensions app or the gear button in the popup.
 - Used to configure AI model preferences, prompt behavior, and enter API credentials.
 
 ```javascript
@@ -146,12 +146,10 @@ journalctl -f -o cat /usr/bin/gnome-shell
 ```
 
 ### Reloading Extensions
-- **Wayland (Ubuntu Default)**: To reload extensions during development, you can disable and re-enable via CLI:
-  ```bash
-  gnome-extensions disable gnex-grammar-assistant@bhupinder1151.github.io
-  gnome-extensions enable gnex-grammar-assistant@bhupinder1151.github.io
-  ```
-- **Nested GNOME Shell (Safest test environment)**:
+- Run `./reload.sh`. Style changes show at once.
+- GNOME Shell keeps JavaScript in memory, so turning the extension off and on does not load changed code. Restart GNOME Shell for that: press `Alt+F2` and enter `r` on X11, or log out and in on Wayland.
+- **Docker (safest)**: `./tests/app.sh` opens the extension in its own small desktop, and `./tests/run.sh` runs all tests.
+- **Nested GNOME Shell**:
   You can run a nested GNOME Shell window inside your existing desktop to test without affecting your main session:
   ```bash
   dbus-run-session -- gnome-shell --nested --wayland
