@@ -517,6 +517,19 @@ class History(Base):
         self.click_clear_all()
         self.assertEqual(len(self.history()), 1)
 
+    def test_text_that_is_not_in_the_history_is_kept(self):
+        self.correct('first text')
+        self.view('(v._onClear(), 0)')
+        self.correct('second text')
+        self.view('(v._onEdit(), 0)')
+        second = self.history()[0]['id']
+        shell.js_async(f'T.ext._grammarService.historyService.deleteEntry("{second}")')
+        shell.js('T.ext._switchTab("history"); 0')
+        time.sleep(0.4)
+        shell.js('T.ext._historyView._rows[0].get_first_child().emit("clicked", 0); 0')
+        self.assertEqual(self.view('v._entry.text'), 'first text')
+        self.assertEqual(self.view('(v._onClear(), v._entry.text)'), 'second text')
+
     def test_double_click_does_not_clear(self):
         self.correct()
         shell.js('T.ext._switchTab("history"); 0')

@@ -47,3 +47,6 @@ Changes made on the `auto-improve` branch, newest last. Decisions made without a
 - 03:58 Shorter code with the same behaviour in `extension.js` and `secretService.js`. The version number is gone from `metadata.json`, because the store sets it.
 - 03:58 **Choice**: moved the unused `grammar-assistant-symbolic.svg` to `ubuntu-extension/design/`, so that it is not in the package. Nothing was deleted.
 - 03:59 Marked the two original design documents as such, because the finished code differs from them.
+- 04:01 A third code review covered the latest changes and found no crashes. The next two lines fix what it found.
+- 04:01 A draft or fragment from a broken AI reply is now rejected in every case the review found, and good answers next to code or templates are accepted again.
+- 04:01 Unsent text is kept when you open a history entry, unless exactly that text is still in the history.

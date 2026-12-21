@@ -11,7 +11,7 @@ const PAGE_SIZE = 50;
 export class HistoryView {
     /**
      * @param {HistoryService} historyService
-     * @param {(entry: object) => void} onOpen
+     * @param {(entry: object, entries: object[]) => void} onOpen
      * @param {() => void} onFocusLost - called when the last focusable entry is gone
      */
     constructor(historyService, onOpen, onFocusLost) {
@@ -152,7 +152,7 @@ export class HistoryView {
             can_focus: true,
             x_expand: true,
         });
-        openBtn.connect('clicked', () => this._onOpen(entry));
+        openBtn.connect('clicked', () => this._onOpen(entry, this._entries));
         row.add_child(openBtn);
 
         const copyBtn = new St.Button({ label: 'Copy', style_class: 'gnex-btn', can_focus: true });

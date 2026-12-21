@@ -48,7 +48,10 @@ test('finds the answer among other text', () => {
         `The text {name} looks fine: ${answer}`,
         `${answer}\nI kept {name} as it is.`,
         `<think>Maybe {"corrected": "It is work."}? No.</think>${answer}`,
-        `${answer.slice(0, 30)}\nLet me start again.\n${answer}`,
+        `${'{x} '.repeat(60)}${answer}${' {x}'.repeat(60)}`,
+        `${answer} Note: {"corrected" is the key}`,
+        `An open { brace. ${answer}`,
+        `I try {"corrected": "draft"}</think> ${answer}`,
     ])
         check(parseReply(raw).correctedText === 'It works.', raw);
     const code = JSON.stringify({ corrected: 'Use {"corrected": "x"} and } here.' });
@@ -98,7 +101,13 @@ test('never takes a draft for the answer', () => {
         `<think>${draft}</think> {"corrected": "final",}`,
         `${draft} {"corrected": "final",}`,
         `${draft} {"corrected": "fin`,
-        `${draft} ${'{x} '.repeat(60)} ${JSON.stringify(full)}`,
+        `I try ${draft}</think> Sorry`,
+        `<think>${draft} hmm`,
+        `<thinking>${draft}</thinking> Sorry`,
+        `${draft} {"mistakes": [], "corrected": "final",}`,
+        `${draft} {'corrected': 'final'}`,
+        '{"corrected": "It works.", "mistakes": [{"original": "a", "corrected": "draft", "why": "c"}],}',
+        '{"corrected": "It works.", "mistakes": [{"original": "a", "corrected": "draft", "why": "c"}',
         `<think>${draft}</think> Sorry, I cannot do that.`,
     ]) {
         let text = null;

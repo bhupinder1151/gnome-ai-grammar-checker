@@ -94,8 +94,8 @@ export default class GrammarAssistantExtension extends Extension {
             this._assistantView.restore(this._sheetState);
         mainContainer.add_child(this._assistantView.actor);
 
-        this._historyView = new HistoryView(this._grammarService.historyService, entry => {
-            this._assistantView.showEntry(entry);
+        this._historyView = new HistoryView(this._grammarService.historyService, (entry, entries) => {
+            this._assistantView.showEntry(entry, entries);
             this._switchTab('assistant');
         }, () => this._tabButtons.history.grab_key_focus());
         mainContainer.add_child(this._historyView.actor);

@@ -18,7 +18,6 @@ export class AssistantView {
         this._result = null; // { entry, correctedText, segments, count }
         this._wrapped = []; // labels in the notes whose height is set by _queueFit
         this._drafts = []; // unsent texts that were on the sheet when history entries were opened
-        this._savedText = ''; // the original of the last result, which the history has too
         this._showMarks = true;
         this._cancellable = null; // set while a request is running
         this._copiedBtn = null;
@@ -287,11 +286,15 @@ export class AssistantView {
         this._cancellable = null;
     }
 
-    /** Opens a saved correction on the sheet. */
-    showEntry(entry) {
+    /**
+     * Opens a saved correction on the sheet.
+     * @param {object} entry
+     * @param {object[]} saved - the whole history; a text that is not in it is kept as a draft
+     */
+    showEntry(entry, saved = [entry]) {
         this._cancelRequest();
         const text = this._entry.get_text();
-        if (!this._result && text.trim() && text.trim() !== this._savedText.trim())
+        if (!this._result && text.trim() && !saved.some(e => e.originalText === text.trim()))
             this._drafts.push(text);
         this._entry.set_text(entry.originalText);
         this._showResult(entry);
@@ -302,7 +305,6 @@ export class AssistantView {
         const segments = diffTexts(originalText, correctedText);
         const count = segments ? countChanges(segments) : 0;
         this._result = { entry, correctedText, segments, count };
-        this._savedText = originalText;
         this._showMarks = true;
         this._resetCopyLabel();
         this._renderNotes(notes);

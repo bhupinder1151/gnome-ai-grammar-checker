@@ -77,31 +77,39 @@ function objectEnd(raw, start) {
 
 /**
  * Some models wrap the JSON in a code block, add sentences around it or write a
- * draft first, so this looks for the last object that has a corrected text. If
- * something after a draft cannot be read, it gives null: a draft must never be
- * shown as the answer.
+ * draft first, so this looks for the last object that has a corrected text. When
+ * in doubt it gives null: a draft or a fragment must never be shown as the answer.
  */
 function findReply(raw) {
-    raw = raw.replace(/^\s*<think>.*?<\/think>/s, '');
+    const thinkingEnd = /<\/think(ing)?>/;
+    if (/^\s*<think(ing)?>/.test(raw) && !thinkingEnd.test(raw))
+        return null;
+
     let reply = null;
-    let start = raw.indexOf('{');
+    const objectStart = /\{\s*["']/g;
     // The limit keeps a broken reply from freezing the desktop.
-    for (let attempts = 0; start !== -1; attempts++) {
+    for (let attempts = 0, match; (match = objectStart.exec(raw)); attempts++) {
         if (attempts === MAX_ATTEMPTS)
             return null;
-        const end = objectEnd(raw, start);
-        let next = start + 1;
+        const end = objectEnd(raw, match.index);
+        const json = raw.slice(match.index, end === -1 ? undefined : end);
+        let object;
         try {
-            const object = JSON.parse(escapeControlCharacters(raw.slice(start, end === -1 ? undefined : end)));
-            const text = asText(object.corrected);
-            if (text && !(reply && text === PLACEHOLDER))
-                reply = object;
-            next = end;
+            object = JSON.parse(escapeControlCharacters(json));
         } catch {
-            if (/^\{\s*"corrected"/.test(raw.slice(start, start + 100)))
+            if (/["']corrected["']\s*:/.test(json)) {
+                // A broken answer. Objects inside it are only parts of it.
                 reply = null;
+                if (end === -1)
+                    return null;
+                objectStart.lastIndex = end;
+            }
+            continue;
         }
-        start = raw.indexOf('{', next);
+        objectStart.lastIndex = end;
+        const text = asText(object.corrected);
+        if (text && !(reply && text === PLACEHOLDER) && !thinkingEnd.test(raw.slice(end)))
+            reply = object;
     }
     return reply;
 }
