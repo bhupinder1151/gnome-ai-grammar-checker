@@ -12,7 +12,7 @@ prefix=gnex-grammar-assistant-test-$$
 docker build -q -t "$image" "$repo/tests" >/dev/null
 
 # Each part gets its own container and its own GNOME Shell.
-if [ $# -gt 0 ]; then parts=("$*"); else parts=(Settings "Popup Services" History "DamagedHistory Package Errors Install" "Robustness HistoryList"); fi
+if [ $# -gt 0 ]; then parts=("$*"); else parts=(Settings "Popup Services" History "DamagedHistory Package Errors Install RandomUse" "Robustness HistoryList"); fi
 
 cleanup() { for i in "${!parts[@]}"; do docker rm -f "$prefix-$i" >/dev/null 2>&1 || true; done; }
 trap cleanup EXIT
@@ -23,7 +23,7 @@ run_part() {
     local status=0
     # The source is mounted read-only; no ports are published.
     # shellcheck disable=SC2086
-    docker run --init --name "$prefix-$1" -e OPENROUTER_API_KEY -v "$repo":/src:ro "$image" \
+    docker run --init --name "$prefix-$1" -e OPENROUTER_API_KEY -e MONKEY_SEED -v "$repo":/src:ro "$image" \
         timeout 180 bash /src/tests/session.sh $2 > "$output/results-$1.txt" 2>&1 || status=$?
     docker cp -q "$prefix-$1":/home/tester/output "$output/part-$1" 2>/dev/null || true
     return $status

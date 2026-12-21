@@ -59,7 +59,7 @@ const escapeControlCharacters = json => json.replace(/"(?:[^"\\]|\\.)*"/gs, stri
 const asText = value => typeof value === 'string' ? value.trim() : '';
 const asList = value => Array.isArray(value) ? value : [];
 
-const MAX_ATTEMPTS = 20;
+const MAX_ATTEMPTS = 10;
 
 /** The end of the JSON object that starts at `start`, or -1. Braces inside strings do not count. */
 function objectEnd(raw, start) {

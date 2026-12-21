@@ -1,4 +1,5 @@
 """End-to-end tests: every test drives the installed extension in a real GNOME Shell."""
+from random import Random
 import glob, json, os, re, shutil, stat, subprocess, sys, threading, time, unittest, zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -318,6 +319,55 @@ class Robustness(Base):
         self.assertGreater(self.view('v._sheet.get_vadjustment().value'), 0)
         self.view('(v._entry.clutter_text.set_cursor_position(0), 0)')
         self.assertLess(self.view('v._sheet.get_vadjustment().value'), 5)
+
+
+class RandomUse(Base):
+    def test_random_use(self):
+        """Presses random buttons while answers arrive late. MONKEY_SEED tries another order."""
+        seed = int(os.environ.get('MONKEY_SEED', '1'))
+        random = Random(seed)
+        FakeAI.delay = 0.05
+        self.open()
+        done = []
+        for _ in range(150):
+            action = random.choice(['type', 'click', 'click', 'click', 'click', 'click', 'menu', 'restart', 'wait'])
+            if action == 'type':
+                self.view(f'(v._result || v._cancellable || v._entry.set_text("i goes {len(done)}"), 0)')
+            elif action == 'click':
+                n = random.randrange(1000)
+                action = shell.js('''(() => {
+                    const found = [];
+                    const walk = a => {
+                        if (a instanceof T.St.Button && a.mapped && a.reactive && a.accessible_name !== 'Settings') found.push(a);
+                        a.get_children().forEach(walk);
+                    };
+                    walk(T.ext._indicator.menu.box);
+                    const button = found[%d %% found.length];
+                    if (!button) return 'nothing';
+                    const name = button.accessible_name || button.label;
+                    button.emit('clicked', 0);
+                    return name;
+                })()''' % n)
+            elif action == 'menu':
+                shell.js('T.ext._indicator.menu.toggle(); 0')
+            elif action == 'restart' and random.random() < 0.3:
+                shell.js(f'T.Main.extensionManager.disableExtension("{UUID}"); 0')
+                wait(lambda: not shell.js('!!T.ext?._indicator'), 'disabled')
+                shell.enable()
+                shell.js(f'for (const p of T.ext._grammarService._providerFactory.providers) p.baseUrl = "http://127.0.0.1:{server.server_port}"; '
+                         'T.ext._indicator.menu.open(); 0')
+            elif action == 'wait':
+                time.sleep(0.1)
+            done.append(action)
+            state = self.view('({ result: v._result !== null, busy: v._cancellable !== null, entry: v._entry.visible, '
+                              'label: v._resultLabel.visible, copy: v._copyBtn.visible, submit: v._submitBtn.visible })')
+            shown = state['result']
+            self.assertEqual((state['label'], state['copy'], state['entry'], state['submit']), (shown, shown, not shown, not shown),
+                             f'seed {seed}: {done[-8:]}')
+            self.assertFalse(state['result'] and state['busy'], f'seed {seed}: {done[-8:]}')
+        time.sleep(0.4)
+        errors = shell.errors_since(self.log_start)
+        self.assertFalse(errors, f'seed {seed}: {done}\n' + '\n'.join(errors[:3]))
 
 
 class Services(Base):

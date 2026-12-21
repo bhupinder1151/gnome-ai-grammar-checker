@@ -51,3 +51,4 @@ Changes made on the `auto-improve` branch, newest last. Decisions made without a
 - 04:01 A draft or fragment from a broken AI reply is now rejected in every case the review found, and good answers next to code or templates are accepted again.
 - 04:01 Unsent text is kept when you open a history entry, unless exactly that text is still in the history.
 - 04:03 Repeated the check with deliberate faults after those changes: 75 of 81 are caught, and the other 6 change nothing you could notice.
+- 04:06 Added a test that presses random buttons while answers arrive late. 13 different orders, about 1,950 actions, found no errors. Unreadable AI replies are now rejected twice as fast.
