@@ -426,8 +426,9 @@ class Errors(Base):
         for answer, expected in [
             ((401, {'error': {'code': 401, 'message': 'x'}}), 'did not accept your API key'),
             ((429, {'error': {'code': 429, 'message': 'x'}}), 'busy or your limit is used up'),
-            ((200, {'error': {'code': 502, 'message': 'Provider down'}}), 'Provider down'),
+            ((200, {'error': {'code': 502, 'message': 'Provider down'}}), 'having problems. Try again later. (Provider down)'),
             ((200, {'choices': [{'message': {'content': 'Sure!'}}]}), 'could not be read'),
+            ((200, {'choices': [{'finish_reason': 'length', 'message': {'content': '{"corr'}}]}), 'too long for this model'),
             ((503, {}), 'OpenRouter is having problems. Try again later.'),
             ((403, {'error': {'code': 403, 'message': 'Your input was flagged'}}), 'Your input was flagged'),
         ]:
@@ -435,6 +436,17 @@ class Errors(Base):
             self.correct()
             self.assertIn(expected, self.status())
         shell.screenshot('error')
+
+    def test_gemini_messages(self):
+        for answer, expected in [
+            ((400, {'error': {'code': 400, 'message': 'API key not valid. Please pass a valid API key.'}}), 'did not accept your API key'),
+            ((400, {'error': {'code': 400, 'message': 'Bad temperature'}}), 'Google Gemini error: Bad temperature'),
+            ((200, {'candidates': [{'finishReason': 'MAX_TOKENS', 'content': {'parts': [{'text': '{"corr'}]}}]}), 'too long to correct in one go'),
+            ((200, {'candidates': [{'content': {'parts': [{'text': 'Let me think', 'thought': True}]}}]}), 'empty reply'),
+        ]:
+            FakeAI.script = [answer]
+            self.correct()
+            self.assertIn(expected, self.status())
 
     def test_error_keeps_keyboard_focus(self):
         FakeAI.script = [(429, {})]
@@ -813,6 +825,24 @@ class Settings(Base):
         self.wait_for_text('OpenRouter key saved.')
         self.click('Test Key', 1)
         self.wait_for_text('Your OpenRouter key works.')
+
+    def test_removing_a_key(self):
+        wait(lambda: self.js('row("Google Gemini API Key").text') == 'gemini-key', 'the saved key')
+        self.js('row("Google Gemini API Key").text = " "; 0')
+        self.click('Test Key')
+        self.wait_for_text('Enter a key first.')
+        self.assertEqual(FakeAI.requests, [])
+        self.click('Save Key')
+        self.wait_for_text('Google Gemini key removed.')
+        self.assertIsNone(shell.js_async('T.ext._grammarService._secretService.getApiKey("gemini")'))
+
+    def test_saved_model_that_is_not_in_the_list(self):
+        shell.setting('openrouter-model', 'gone/model:free')
+        FakeAI.script = [(200, {'data': [{'id': 'a/one:free'}]})]
+        self.click('Load List')
+        self.wait_for_text('1 free model available')
+        self.assertEqual(self.js('all(Adw.ComboRow).filter(r => r.title === "Model")[1].selected_item.string'), 'gone/model:free')
+        self.assertEqual(self.get('openrouter-model'), "'gone/model:free'")
 
     def test_load_free_models(self):
         text = {'architecture': {'output_modalities': ['text']}}

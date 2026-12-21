@@ -52,3 +52,4 @@ Changes made on the `auto-improve` branch, newest last. Decisions made without a
 - 04:01 Unsent text is kept when you open a history entry, unless exactly that text is still in the history.
 - 04:03 Repeated the check with deliberate faults after those changes: 75 of 81 are caught, and the other 6 change nothing you could notice.
 - 04:06 Added a test that presses random buttons while answers arrive late. 13 different orders, about 1,950 actions, found no errors. Unreadable AI replies are now rejected twice as fast.
+- 04:11 Checked settings, storage and AI services with 11 deliberate faults. 8 were not caught, so they have tests now. Also corrected "1 free models available".

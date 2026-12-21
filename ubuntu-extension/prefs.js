@@ -248,7 +248,7 @@ export default class GrammarAssistantPreferences extends ExtensionPreferences {
             try {
                 const models = await provider.fetchFreeModels();
                 row.setChoices([automatic, ...models.map(id => [id, id])]);
-                showToast(window, `${models.length} free models available`);
+                showToast(window, models.length === 1 ? '1 free model available' : `${models.length} free models available`);
             } catch (err) {
                 showToast(window, err.message);
             } finally {
