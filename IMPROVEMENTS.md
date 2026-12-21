@@ -7,3 +7,6 @@ Changes made on the `auto-improve` branch, newest last. Decisions made without a
 - 03:20 Text or a result on the sheet is still there after the screen was locked. **Choice**: it is kept in memory only, never written to disk.
 - 03:20 AI replies: real line breaks inside a reply are accepted, refused text is reported as refused (not as a bad key or an empty reply), a retired Gemini model no longer breaks "Test Key", and unchanged text never lists mistakes.
 - 03:20 Settings messages containing `<`, `>` or `&` are shown instead of appearing empty.
+- 03:22 Clearing the history now asks first, in the popup (second click) and in Settings (dialog). Before, one click deleted everything.
+- 03:22 Added "Corrections to Keep" to Settings; the limit existed but could not be changed there.
+- 03:22 Added a test that the release package contains exactly the extension's files. It was already correct.

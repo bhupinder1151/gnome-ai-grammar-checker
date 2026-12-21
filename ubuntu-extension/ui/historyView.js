@@ -10,6 +10,7 @@ export class HistoryView {
         this._onOpen = onOpen;
         this._copiedBtn = null;
         this._copyTimeoutId = null;
+        this._confirmTimeoutId = null; // set while 'Clear all' waits for a second click
         this._destroyed = false;
 
         this.actor = new St.BoxLayout({
@@ -39,7 +40,7 @@ export class HistoryView {
             style_class: 'gnex-btn',
             can_focus: true,
         });
-        this._clearAllBtn.connect('clicked', () => this._change(() => this._historyService.clear()));
+        this._clearAllBtn.connect('clicked', () => this._onClearAll());
         footer.add_child(this._countLabel);
         footer.add_child(this._clearAllBtn);
         this.actor.add_child(footer);
@@ -51,6 +52,7 @@ export class HistoryView {
             return;
 
         this._resetCopyLabel();
+        this._resetClearAll();
         this._list.destroy_all_children();
         this._clearAllBtn.visible = entries.length > 0;
         this._countLabel.set_text(entries.length === 0
@@ -115,6 +117,30 @@ export class HistoryView {
         return row;
     }
 
+    _onClearAll() {
+        if (this._confirmTimeoutId) {
+            this._resetClearAll();
+            this._change(() => this._historyService.clear());
+            return;
+        }
+        this._clearAllBtn.set_label('Click again to delete all');
+        this._clearAllBtn.add_style_class_name('gnex-btn-danger');
+        this._confirmTimeoutId = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 4, () => {
+            this._confirmTimeoutId = null;
+            this._resetClearAll();
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    _resetClearAll() {
+        if (this._confirmTimeoutId) {
+            GLib.source_remove(this._confirmTimeoutId);
+            this._confirmTimeoutId = null;
+        }
+        this._clearAllBtn.set_label('Clear all');
+        this._clearAllBtn.remove_style_class_name('gnex-btn-danger');
+    }
+
     async _change(action) {
         try {
             await action();
@@ -147,6 +173,7 @@ export class HistoryView {
 
     destroy() {
         this._resetCopyLabel();
+        this._resetClearAll();
         this._destroyed = true;
     }
 }

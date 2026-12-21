@@ -146,6 +146,14 @@ export default class GrammarAssistantPreferences extends ExtensionPreferences {
         });
         historyGroup.add(locationRow);
 
+        const limitRow = new Adw.SpinRow({
+            title: 'Corrections to Keep',
+            subtitle: 'Older ones are deleted when you add a new one',
+            adjustment: new Gtk.Adjustment({ lower: 1, upper: 1000, step_increment: 10, page_increment: 100 }),
+        });
+        settings.bind('history-max-items', limitRow, 'value', Gio.SettingsBindFlags.DEFAULT);
+        historyGroup.add(limitRow);
+
         const historyRow = new Adw.ActionRow({
             title: 'Clear Local History',
             subtitle: 'Permanently remove all locally cached grammar corrections',
@@ -157,16 +165,27 @@ export default class GrammarAssistantPreferences extends ExtensionPreferences {
             valign: Gtk.Align.CENTER,
         });
 
-        clearHistoryBtn.connect('clicked', async () => {
-            clearHistoryBtn.set_sensitive(false);
-            try {
-                await historyService.clear();
-                showToast(window, 'Local history cleared successfully.');
-            } catch (err) {
-                showToast(window, `Error: ${err.message}`);
-            } finally {
-                clearHistoryBtn.set_sensitive(true);
-            }
+        clearHistoryBtn.connect('clicked', () => {
+            const dialog = new Adw.MessageDialog({
+                transient_for: window,
+                modal: true,
+                heading: 'Clear all history?',
+                body: 'All saved corrections will be deleted. You cannot undo this.',
+            });
+            dialog.add_response('cancel', 'Cancel');
+            dialog.add_response('clear', 'Clear');
+            dialog.set_response_appearance('clear', Adw.ResponseAppearance.DESTRUCTIVE);
+            dialog.connect('response', async (_dialog, response) => {
+                if (response !== 'clear')
+                    return;
+                try {
+                    await historyService.clear();
+                    showToast(window, 'History cleared.');
+                } catch (err) {
+                    showToast(window, `Could not clear the history: ${err.message}`);
+                }
+            });
+            dialog.present();
         });
 
         historyRow.add_suffix(clearHistoryBtn);
@@ -183,17 +202,15 @@ export default class GrammarAssistantPreferences extends ExtensionPreferences {
         });
 
         const appRow = new Adw.ActionRow({
-            title: 'GNEX Grammar Assistant Extension',
-            subtitle: 'Version 1.0.0 (GNOME 45/46)',
+            title: this.metadata.name,
+            subtitle: `Version ${this.metadata.version ?? 'in development'}`,
         });
-        appRow.set_subtitle('Version 1.0.0 (GNOME 45/46)');
         aboutGroup.add(appRow);
 
         const creditsRow = new Adw.ActionRow({
             title: 'Made using AI and me',
             subtitle: 'Bhupinder Singh',
         });
-        creditsRow.set_subtitle('Bhupinder Singh');
         aboutGroup.add(creditsRow);
 
         page.add(aboutGroup);

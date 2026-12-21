@@ -1,5 +1,4 @@
 import Secret from 'gi://Secret';
-import GLib from 'gi://GLib';
 
 /**
  * SecretService manages encrypted storage of AI API keys using the GNOME Keyring

@@ -1,9 +1,9 @@
 """End-to-end tests: every test drives the installed extension in a real GNOME Shell."""
-import glob, json, os, shutil, stat, subprocess, sys, threading, time, unittest
+import glob, json, os, shutil, stat, subprocess, sys, threading, time, unittest, zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 sys.path.insert(0, os.path.dirname(__file__))
-from shell import EXT_DIR, HISTORY, OUTPUT, SCHEMA, UUID, Shell, wait
+from shell import EXT_DIR, HISTORY, HOME, OUTPUT, SCHEMA, UUID, Shell, wait
 
 shell = None
 TYPED = 'I have did the changes but it dont <work> & fail.'
@@ -314,6 +314,25 @@ class History(Base):
         self.correct('second')
         self.assertEqual([e['originalText'] for e in self.history()], ['second'])
 
+    def click_clear_all(self):
+        shell.js('T.ext._historyView._clearAllBtn.emit("clicked", 0); 0')
+        time.sleep(0.3)
+
+    def test_clear_all_needs_a_second_click(self):
+        self.correct()
+        shell.js('T.ext._switchTab("history"); 0')
+        time.sleep(0.3)
+        self.click_clear_all()
+        self.assertEqual(len(self.history()), 1)
+        shell.screenshot('clear-all')
+        # Leaving the tab takes the question back.
+        shell.js('T.ext._switchTab("assistant"); T.ext._switchTab("history"); 0')
+        time.sleep(0.3)
+        self.click_clear_all()
+        self.assertEqual(len(self.history()), 1)
+        self.click_clear_all()
+        self.assertEqual(self.history(), [])
+
     def test_limit(self):
         shell.setting('history-max-items', '2')
         shell.js_async('Promise.all([1, 2, 3].map(n => T.ext._grammarService.historyService.addEntry('
@@ -404,6 +423,24 @@ class Settings(Base):
         labels = self.js('all(Gtk.Label).map(l => l.get_text())')
         self.assertIn('Shortcut reset to <Super><Alt>g', labels)
 
+    def test_history_limit(self):
+        self.js('row("Corrections to Keep").value = 25; 0')
+        time.sleep(0.2)
+        self.assertEqual(self.get('history-max-items'), '25')
+
+    def test_clearing_history_asks_first(self):
+        self.correct()
+        click = 'all(Gtk.Button).find(b => b.label === "Clear All History").emit("clicked"); 0'
+        dialog = 'Gtk.Window.list_toplevels().find(w => w instanceof Adw.MessageDialog && w.visible)'
+        for answer, left in (('cancel', 1), ('clear', 0)):
+            self.js(click)
+            wait(lambda: self.js(f'!!{dialog}'), 'the question')
+            time.sleep(0.3)
+            self.assertEqual(len(self.history()), 1)
+            self.js(f'{dialog}.response("{answer}"); 0')
+            time.sleep(0.4)
+            self.assertEqual(len(self.history()), left)
+
     def test_all_texts_show(self):
         with open(f'{OUTPUT}/session.log') as f:
             self.assertNotIn('Failed to set text', f.read())
@@ -416,6 +453,23 @@ class Settings(Base):
         read = lambda p: shell.js_async(f'T.ext._grammarService._secretService.getApiKey("{p}")')
         wait(lambda: read('openrouter') == 'new-key', 'the new key')
         self.assertEqual(read('gemini'), 'gemini-key')
+
+
+class Package(unittest.TestCase):
+    def test_contains_exactly_the_extension(self):
+        build = f'{HOME}/build'
+        shutil.copytree('/src', build, ignore=shutil.ignore_patterns('output', '*.zip'))
+        self.addCleanup(shutil.rmtree, build)
+        # pack.sh only uses unzip to print a list, and it is not in the image.
+        os.symlink('/bin/true', f'{build}/unzip')
+        subprocess.run(['bash', 'pack.sh'], cwd=build, check=True, stdout=subprocess.DEVNULL,
+                       env={**os.environ, 'PATH': f'{build}:{os.environ["PATH"]}'})
+        expected = {'metadata.json', 'extension.js', 'prefs.js', 'stylesheet.css', f'schemas/{SCHEMA}.gschema.xml'}
+        for folder in ('lib', 'ui', 'icons'):
+            expected |= {os.path.relpath(os.path.join(d, f), '/src') for d, _, files in os.walk(f'/src/{folder}') for f in files}
+        with zipfile.ZipFile(f'{build}/{UUID}.shell-extension.zip') as package:
+            packed = {name for name in package.namelist() if not name.endswith('/')}
+        self.assertEqual(packed - {'schemas/gschemas.compiled'}, expected)
 
 
 @unittest.skipUnless(os.environ.get('OPENROUTER_API_KEY'), 'needs OPENROUTER_API_KEY')
