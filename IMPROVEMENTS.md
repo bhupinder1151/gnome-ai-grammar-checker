@@ -42,3 +42,4 @@ Changes made on the `auto-improve` branch, newest last. Decisions made without a
 - 03:47 Known limit: deleting a single entry does not remove its text from a copy kept from a damaged file. "Clear all" does.
 - 03:49 Tested the tests: of 79 deliberate faults in the text comparison, reply reading and networking code, 70 were caught. Added checks for the 5 real gaps; the other 4 faults change nothing you could notice.
 - 03:50 Screen readers now get a name for the text box, and each delete button says which entry it deletes.
+- 03:55 Checked the popup's tests with 9 deliberate faults and added tests for the 5 real gaps. One showed that GNOME follows shortcut changes by itself, so our own code for that is gone.

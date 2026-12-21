@@ -39,11 +39,8 @@ export default class GrammarAssistantExtension extends Extension {
         // 3. Add to Main.panel status area
         Main.panel.addToStatusArea(this.uuid, this._indicator);
 
-        // 4. Register Keyboard Shortcut & Listen for Dynamic Changes
+        // 4. Register the keyboard shortcut. GNOME follows changes of the setting itself.
         this._bindShortcut();
-        this._shortcutChangedId = this._settings.connect('changed::shortcut-toggle', () => {
-            this._rebindShortcut();
-        });
 
         // Auto-focus input when menu opens
         this._indicator.menu.connect('open-state-changed', (menu, isOpen) => {
@@ -77,11 +74,6 @@ export default class GrammarAssistantExtension extends Extension {
         } catch (e) {
             // ignore if not registered
         }
-    }
-
-    _rebindShortcut() {
-        this._unbindShortcut();
-        this._bindShortcut();
     }
 
     _buildMenu() {
@@ -174,11 +166,6 @@ export default class GrammarAssistantExtension extends Extension {
     }
 
     disable() {
-        if (this._shortcutChangedId) {
-            this._settings.disconnect(this._shortcutChangedId);
-            this._shortcutChangedId = null;
-        }
-
         this._unbindShortcut();
 
         if (this._assistantView) {

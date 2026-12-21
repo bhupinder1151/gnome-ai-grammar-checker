@@ -158,6 +158,14 @@ class Popup(Base):
             wait(lambda: shell.js('T.ext._indicator.menu.isOpen') == expected, f'the popup to be open: {expected}', 3)
             time.sleep(0.3)
 
+    def test_changed_shortcut_works_at_once(self):
+        shell.setting('shortcut-toggle', "['<Control><Alt>j']")
+        shell.js('T.press([T.Clutter.KEY_Super_L, T.Clutter.KEY_Alt_L, T.Clutter.KEY_g]); 0')
+        time.sleep(0.3)
+        self.assertFalse(shell.js('T.ext._indicator.menu.isOpen'), 'the old shortcut still works')
+        shell.js('T.press([T.Clutter.KEY_Control_L, T.Clutter.KEY_Alt_L, T.Clutter.KEY_j]); 0')
+        wait(lambda: shell.js('T.ext._indicator.menu.isOpen'), 'the popup to open', 3)
+
     def test_answer_while_closed_is_not_cut_off(self):
         FakeAI.delay = 0.6
         self.open(TYPED)
@@ -191,7 +199,9 @@ class Popup(Base):
         time.sleep(0.2)
         shell.screenshot('waiting')
         self.assertEqual(self.status(), 'Asking Google Gemini…')
+        self.assertEqual(self.view('v._clearBtn.label'), 'Cancel')
         self.view('(v._onClear(), 0)')
+        self.assertEqual(self.view('v._clearBtn.label'), 'Clear')
         time.sleep(0.8)
         self.assertFalse(self.view('v._result !== null'))
         self.assertEqual(self.view('v._entry.get_text()'), TYPED)
@@ -207,6 +217,12 @@ class Robustness(Base):
         time.sleep(0.1)
         shell.disable()
         time.sleep(0.8)
+
+    def test_disable_while_history_loads(self):
+        self.correct()
+        shell.js('T.ext._switchTab("history"); 0')
+        shell.js(f'T.ext._switchTab("history"); T.Main.extensionManager.disableExtension("{UUID}"); 0')
+        time.sleep(0.4)
 
     def test_focused_copy_button_scrolls_into_view(self):
         many = [{'original': f'a{i}', 'fixed': f'b{i}', 'why': 'Because.'} for i in range(15)]
@@ -298,6 +314,10 @@ class Robustness(Base):
         self.open(text)
         self.assertGreater(self.view('v._sheet.height'), 350)
         shell.screenshot('long')
+        # The sheet follows the cursor.
+        self.assertGreater(self.view('v._sheet.get_vadjustment().value'), 0)
+        self.view('(v._entry.clutter_text.set_cursor_position(0), 0)')
+        self.assertLess(self.view('v._sheet.get_vadjustment().value'), 5)
 
 
 class Services(Base):
@@ -485,6 +505,17 @@ class History(Base):
         time.sleep(0.4)
         self.click_clear_all()
         self.assertEqual(self.history(), [])
+
+    def test_clear_all_question_goes_away(self):
+        self.correct()
+        shell.js('T.ext._switchTab("history"); 0')
+        time.sleep(0.3)
+        self.click_clear_all()
+        label = 'T.ext._historyView._clearAllBtn.label'
+        self.assertNotEqual(shell.js(label), 'Clear all')
+        wait(lambda: shell.js(label) == 'Clear all', 'the question to go away', 6)
+        self.click_clear_all()
+        self.assertEqual(len(self.history()), 1)
 
     def test_double_click_does_not_clear(self):
         self.correct()

@@ -142,7 +142,6 @@ export class HistoryView {
 
         const label = new St.Label({
             text: entry.correctedText.replace(/\s+/g, ' '),
-            style_class: 'gnex-history-text',
             x_expand: true,
         });
         label.get_clutter_text().set_ellipsize(Pango.EllipsizeMode.END);
