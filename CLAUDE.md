@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Repository
 
-GNEX Grammar Assistant is planned as a monorepo (see `agents.md`), but only `ubuntu-extension/` exists so far: a GNOME Shell 45/46 extension for Ubuntu 24.04, written in GJS with ES modules. The `website/`, `app/` and root `README.md` mentioned in `agents.md` have not been created.
+GNEX Grammar Assistant is planned as a monorepo (see `agents.md`), but only `ubuntu-extension/` exists so far: a GNOME Shell 46 extension for Ubuntu 24.04, written in GJS with ES modules. The `website/`, `app/` and root `README.md` mentioned in `agents.md` have not been created.
 
 Project rules from `agents.md`: never hardcode or log API keys, keep history strictly local, and keep API calls, UI rendering and storage in separate modules.
 
@@ -58,6 +58,7 @@ Views are plain classes exposing an `actor` property, not GObject subclasses.
 
 ### GNOME 46 constraints
 
+- GNOME 45 is not supported: its `St.ScrollView` has no `get_vadjustment()`, and nothing here has been tested on it.
 - `St.ScrollView` needs a scrollable child set with `set_child()`, not `add_child()`. This is why the entry and result sit in an `St.BoxLayout`. Wrapped text does not report its full height there, so `_queueFit` sets it by hand.
 - `disable()` must undo everything `enable()` does: keybinding, signals, timeouts and actors. This is required for extensions.gnome.org review, as is making network calls only on explicit user action.
 

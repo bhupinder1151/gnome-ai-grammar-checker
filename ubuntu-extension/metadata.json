@@ -1,9 +1,8 @@
 {
   "uuid": "gnex-grammar-assistant@bhupinder1151.github.io",
   "name": "GNEX Grammar Assistant",
-  "description": "AI-powered grammar and clarity assistant with secure encrypted API key storage and local history.",
+  "description": "Corrects your English and explains your mistakes. The text you submit is sent to the AI service you choose, Google Gemini or OpenRouter, with your own API key. The Copy buttons write to the clipboard. Keys are stored in GNOME Keyring and history stays on your computer.",
   "shell-version": [
-    "45",
     "46"
   ],
   "url": "https://github.com/bhupinder1151/gnex-grammar-assistant",
