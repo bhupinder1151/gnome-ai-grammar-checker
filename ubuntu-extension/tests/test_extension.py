@@ -1,5 +1,5 @@
 """End-to-end tests: every test drives the installed extension in a real GNOME Shell."""
-import glob, json, os, shutil, stat, subprocess, sys, threading, time, unittest, zipfile
+import glob, json, os, re, shutil, stat, subprocess, sys, threading, time, unittest, zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 sys.path.insert(0, os.path.dirname(__file__))
@@ -813,6 +813,22 @@ class Package(unittest.TestCase):
         with zipfile.ZipFile(f'{build}/{UUID}.shell-extension.zip') as package:
             packed = {name for name in package.namelist() if not name.endswith('/')}
         self.assertEqual(packed - {'schemas/gschemas.compiled'}, expected)
+
+    def test_follows_the_store_rules(self):
+        """https://gjs.guide/extensions/review-guidelines/review-guidelines.html"""
+        code = {f: open(f).read() for f in glob.glob('/src/*.js') + glob.glob('/src/ui/*.js') + glob.glob('/src/lib/**/*.js', recursive=True)}
+        with open('/src/metadata.json') as f:
+            metadata = json.load(f)
+        self.assertNotIn('version', metadata)  # set by the store
+        self.assertIn('clipboard', metadata['description'])
+        for icon in os.listdir('/src/icons'):
+            self.assertTrue(any(icon in text for text in code.values()), f'{icon} is not used')
+        for name, text in code.items():
+            imports = re.findall(r"from 'gi://(\w+)", text)
+            forbidden = {'Clutter', 'Meta', 'St', 'Shell'} if name.endswith('prefs.js') else {'Gtk', 'Gdk', 'Adw'}
+            if '/lib/' in name:
+                forbidden |= {'Clutter', 'Meta', 'St', 'Shell'}
+            self.assertFalse(forbidden & set(imports), name)
 
 
 class Install(unittest.TestCase):

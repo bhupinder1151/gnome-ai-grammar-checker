@@ -23,6 +23,7 @@ ubuntu-extension/
 ├── pack.sh                 # Distribution packager for extensions.gnome.org
 ├── install.sh              # Full local installation and compilation script
 ├── icons/                  # The top-panel icon
+├── design/                 # Artwork that is not part of the package
 ├── lib/
 │   ├── grammarService.js   # Asks the chosen service and saves the result
 │   ├── prompt.js           # Instructions for the AI, and how its reply is read
@@ -56,14 +57,7 @@ ubuntu-extension/
 #### B. Indicator Size and Behavior in GNOME Shell
 - **File**: `extension.js`
 - **Where**: `enable()`
-  ```javascript
-  const iconPath = GLib.build_filenamev([this.path, 'icons', 'grammar-assistant.png']);
-  const icon = new St.Icon({
-      gicon: new Gio.FileIcon({ file: Gio.File.new_for_path(iconPath) }),
-      style_class: 'system-status-icon',
-      icon_size: 20, // <-- Edit icon pixel size here (e.g. 18, 20, 22)
-  });
-  ```
+  Change `icon_size` of the `St.Icon` (for example 18, 20 or 22).
 - **Popup width**: `.gnex-container` in `stylesheet.css`.
 
 ---
@@ -195,15 +189,8 @@ The official review team at [extensions.gnome.org (EGO)](https://extensions.gnom
 * [x] **UUID Integrity**: UUID must match the directory name and metadata: `gnex-grammar-assistant@bhupinder1151.github.io`.
 * [x] **No Plaintext Passwords in GSettings**: Handled via `Secret.password_store` in GNOME Keyring.
 
-### 2. Version Bumping
-When releasing an update, increment the `"version"` integer in `metadata.json`:
-```json
-{
-  "uuid": "gnex-grammar-assistant@bhupinder1151.github.io",
-  "name": "GNEX Grammar Assistant",
-  "version": 2
-}
-```
+### 2. Version
+The store sets the version number itself, so `metadata.json` has none.
 
 ### 3. Building the Distribution Package
 To build the `.shell-extension.zip` package ready for upload:

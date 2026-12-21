@@ -1,97 +1,32 @@
+import Gio from 'gi://Gio';
 import Secret from 'gi://Secret';
 
-/**
- * SecretService manages encrypted storage of AI API keys using the GNOME Keyring
- * via the Secret Service API (libsecret).
- */
+Gio._promisify(Secret, 'password_store', 'password_store_finish');
+Gio._promisify(Secret, 'password_lookup', 'password_lookup_finish');
+Gio._promisify(Secret, 'password_clear', 'password_clear_finish');
+
+/** Keeps the API keys encrypted in the GNOME Keyring, one for each AI service. */
 export class SecretService {
     constructor() {
         this._schema = new Secret.Schema(
             'org.gnome.shell.extensions.bhupinder1151.grammar_assistant',
             Secret.SchemaFlags.NONE,
-            {
-                'provider': Secret.SchemaAttributeType.STRING,
-            }
+            { provider: Secret.SchemaAttributeType.STRING }
         );
     }
 
-    /**
-     * Stores an API key encrypted in the user's default login keyring.
-     * @param {string} provider - Provider identifier (e.g. 'gemini', 'openai').
-     * @param {string} apiKey - The raw API key string to safely store.
-     * @returns {Promise<boolean>}
-     */
+    /** @param {string} provider - ID of the AI service, such as 'gemini' */
     async saveApiKey(provider, apiKey) {
-        return new Promise((resolve, reject) => {
-            const attributes = { 'provider': provider };
-            const label = `Grammar Assistant API Key (${provider})`;
-
-            Secret.password_store(
-                this._schema,
-                attributes,
-                Secret.COLLECTION_DEFAULT,
-                label,
-                apiKey,
-                null,
-                (source, result) => {
-                    try {
-                        const success = Secret.password_store_finish(result);
-                        resolve(success);
-                    } catch (error) {
-                        reject(error);
-                    }
-                }
-            );
-        });
+        await Secret.password_store(this._schema, { provider }, Secret.COLLECTION_DEFAULT,
+            `Grammar Assistant API Key (${provider})`, apiKey, null);
     }
 
-    /**
-     * Retrieves an API key from the keyring into transient RAM.
-     * @param {string} provider - Provider identifier (e.g. 'gemini').
-     * @returns {Promise<string|null>} The secret key or null if not found.
-     */
+    /** @returns {Promise<string|null>} null if no key is saved */
     async getApiKey(provider) {
-        return new Promise((resolve, reject) => {
-            const attributes = { 'provider': provider };
-
-            Secret.password_lookup(
-                this._schema,
-                attributes,
-                null,
-                (source, result) => {
-                    try {
-                        const secret = Secret.password_lookup_finish(result);
-                        resolve(secret || null);
-                    } catch (error) {
-                        reject(error);
-                    }
-                }
-            );
-        });
+        return await Secret.password_lookup(this._schema, { provider }, null) || null;
     }
 
-    /**
-     * Clears an API key from the keyring.
-     * @param {string} provider - Provider identifier.
-     * @returns {Promise<boolean>}
-     */
     async clearApiKey(provider) {
-        return new Promise((resolve, reject) => {
-            const attributes = { 'provider': provider };
-
-            Secret.password_clear(
-                this._schema,
-                attributes,
-                null,
-                (source, result) => {
-                    try {
-                        const cleared = Secret.password_clear_finish(result);
-                        resolve(cleared);
-                    } catch (error) {
-                        reject(error);
-                    }
-                }
-            );
-        });
+        await Secret.password_clear(this._schema, { provider }, null);
     }
 }

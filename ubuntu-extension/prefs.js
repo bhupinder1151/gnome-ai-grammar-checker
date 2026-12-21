@@ -1,4 +1,4 @@
-import { ExtensionPreferences, gettext as _ } from 'resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js';
+import { ExtensionPreferences } from 'resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js';
 import Adw from 'gi://Adw';
 import Gtk from 'gi://Gtk?version=4.0';
 import Gdk from 'gi://Gdk?version=4.0';
@@ -34,9 +34,7 @@ export default class GrammarAssistantPreferences extends ExtensionPreferences {
         });
         window.add(page);
 
-        // ==========================================
-        // Group 1: AI service
-        // ==========================================
+        // AI service
         const serviceGroup = new Adw.PreferencesGroup({
             title: 'AI Service',
             description: 'Your text is sent only to the service you choose here, and only when you ask for a correction.',
@@ -61,9 +59,7 @@ export default class GrammarAssistantPreferences extends ExtensionPreferences {
             modelRow: this._createOpenRouterModelRow(window, settings, openRouter),
         }));
 
-        // ==========================================
-        // Group 2: Corrections
-        // ==========================================
+        // Corrections
         const correctionsGroup = new Adw.PreferencesGroup({ title: 'Corrections' });
         correctionsGroup.add(this._createChoiceRow(settings, 'writing-style', {
             title: 'Writing Style',
@@ -80,9 +76,7 @@ export default class GrammarAssistantPreferences extends ExtensionPreferences {
         correctionsGroup.add(explainRow);
         page.add(correctionsGroup);
 
-        // ==========================================
-        // Group 3: Configurable Keyboard Shortcut
-        // ==========================================
+        // Configurable Keyboard Shortcut
         const shortcutGroup = new Adw.PreferencesGroup({
             title: 'Keyboard Shortcut',
             description: 'Set a custom global shortcut to open the popup. Examples: &lt;Super&gt;&lt;Alt&gt;g, &lt;Control&gt;&lt;Alt&gt;g',
@@ -135,9 +129,7 @@ export default class GrammarAssistantPreferences extends ExtensionPreferences {
         shortcutGroup.add(shortcutEntryRow);
         page.add(shortcutGroup);
 
-        // ==========================================
-        // Group 4: Local History & Privacy
-        // ==========================================
+        // Local History & Privacy
         const historyGroup = new Adw.PreferencesGroup({
             title: 'Local History and Privacy',
             description: 'Your text and corrections are stored locally and privately on your computer.',
@@ -197,9 +189,7 @@ export default class GrammarAssistantPreferences extends ExtensionPreferences {
 
         page.add(historyGroup);
 
-        // ==========================================
-        // Group 5: About & Credits
-        // ==========================================
+        // About & Credits
         const aboutGroup = new Adw.PreferencesGroup({
             title: 'About',
             description: 'AI-powered grammar and clarity enhancement for Ubuntu desktop.',

@@ -6,6 +6,5 @@
     "46"
   ],
   "url": "https://github.com/bhupinder1151/gnex-grammar-assistant",
-  "settings-schema": "org.gnome.shell.extensions.bhupinder1151.grammar-assistant",
-  "version": 1
+  "settings-schema": "org.gnome.shell.extensions.bhupinder1151.grammar-assistant"
 }

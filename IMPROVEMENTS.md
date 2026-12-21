@@ -43,3 +43,6 @@ Changes made on the `auto-improve` branch, newest last. Decisions made without a
 - 03:49 Tested the tests: of 79 deliberate faults in the text comparison, reply reading and networking code, 70 were caught. Added checks for the 5 real gaps; the other 4 faults change nothing you could notice.
 - 03:50 Screen readers now get a name for the text box, and each delete button says which entry it deletes.
 - 03:55 Checked the popup's tests with 9 deliberate faults and added tests for the 5 real gaps. One showed that GNOME follows shortcut changes by itself, so our own code for that is gone.
+- 03:58 Read the GNOME extension store's current rules and added a test for those that can be checked. AI-assisted code is allowed there, but you must be able to explain it, and unnecessary code is rejected.
+- 03:58 Shorter code with the same behaviour in `extension.js` and `secretService.js`. The version number is gone from `metadata.json`, because the store sets it.
+- 03:58 **Choice**: moved the unused `grammar-assistant-symbolic.svg` to `ubuntu-extension/design/`, so that it is not in the package. Nothing was deleted.
