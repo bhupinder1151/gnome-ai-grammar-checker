@@ -48,8 +48,32 @@ test('segments rebuild both texts', () => {
         equal(rebuild(s, 'added'), b);
     }
 });
+test('segments rebuild random texts', () => {
+    let seed = 7;
+    const random = n => (seed = seed * 48271 % 2147483647) % n;
+    const text = () => Array.from({ length: random(12) }, () => ['a', 'b', 'c', 'd.', 'e\n'][random(5)]).join(' ');
+    for (let i = 0; i < 2000; i++) {
+        const a = text(), b = text();
+        const s = diffTexts(a, b);
+        equal([rebuild(s, 'removed'), rebuild(s, 'added')], [a, b]);
+    }
+});
 test('does not split words with vowel signs', () => {
     equal(diffTexts('मैं घर जाता है', 'मैं घर जाता हूँ')[1], { type: 'change', removed: 'है', added: 'हूँ' });
+});
+test('marks a few changes in a very long text', () => {
+    const words = Array.from({ length: 4000 }, (_, i) => `word${i}`);
+    const changed = words.map((word, i) => i % 200 === 5 ? 'new' : word);
+    const segments = diffTexts(words.join(' '), changed.join(' '));
+    equal(segments && countChanges(segments), 20);
+});
+test('stays quick when everything differs', () => {
+    const words = p => Array.from({ length: 1400 }, (_, i) => p + i).join(' ');
+    const start = Date.now();
+    diffTexts(words('a'), words('b'));
+    const took = Date.now() - start;
+    if (took > 250)
+        throw new Error(`${took} ms`);
 });
 test('gives up on very long rewrites', () => {
     const words = p => Array.from({ length: 5000 }, (_, i) => p + i).join(' ');

@@ -205,6 +205,23 @@ class Popup(Base):
         self.assertEqual(len(self.view('v._wrapped.map(l => l.text)')), 4)
         self.assert_not_cut_off()
 
+    def test_unusual_texts(self):
+        for text in ('👩‍👩‍👧 emoji 🎉 &amp; <b>', 'مرحبا بالعالم، كيف حالك؟', 'मैं घर जाता हूँ।', '你好世界。', 'a\u0001b \ufffe c', 'x' * 3000):
+            FakeAI.script = [(200, {'candidates': [{'content': {'parts': [{'text': json.dumps(
+                {**REPLY, 'corrected': text + ' end', 'tip': text})}]}}]})]
+            self.correct(text)
+            self.assertIn('change', self.status())
+            shown = self.view('v._resultLabel.text')
+            self.assertTrue(shown.strip().endswith('end'), shown[-80:])
+            self.assert_not_cut_off()
+            self.view('(v._onClear(), 0)')
+
+    def test_stays_quick_with_large_texts(self):
+        words = ' '.join(f'word{i}' for i in range(700))
+        took = shell.js(f'(() => {{ const t = Date.now(); T.ext._assistantView.showEntry({{originalText: {json.dumps(words)},'
+                        f' correctedText: {json.dumps(words.replace("word", "Word"))}}}); return Date.now() - t; }})()')
+        self.assertLess(took, 150)
+
     def test_long_text(self):
         text = 'The quick brown fox jump over the lazy dog. ' * 60
         self.open(text)
@@ -300,6 +317,16 @@ class History(Base):
         shell.js_async('T.ext._grammarService.historyService.getEntries().then(e => T.ext._historyView._onOpen(e[0]))')
         time.sleep(0.2)
         self.assertEqual(len(self.view('v._wrapped.map(l => l.text)')), 4)
+
+    def test_opening_an_entry_keeps_unsent_text(self):
+        self.correct()
+        self.view('(v._onClear(), 0)')
+        self.view('(v._entry.set_text("Half-written"), 0)')
+        shell.js_async('T.ext._grammarService.historyService.getEntries().then(e => T.ext._historyView._onOpen(e[0]))')
+        self.view('(v._onClear(), 0)')
+        self.assertEqual(self.view('v._entry.get_text()'), 'Half-written')
+        self.view('(v._onClear(), 0)')
+        self.assertEqual(self.view('v._entry.get_text()'), '')
 
     def test_entry_from_older_version(self):
         self.open()

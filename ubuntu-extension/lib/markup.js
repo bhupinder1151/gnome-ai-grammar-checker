@@ -7,13 +7,69 @@
 const REMOVED = 'foreground="#b3124c" strikethrough="true" strikethrough_color="#b3124c"';
 const ADDED = 'foreground="#1a2354" weight="bold"';
 
-// Comparison runs inside the compositor, so its size is capped.
-const MAX_CELLS = 2_000_000;
+// Comparison runs inside the compositor, so its work is capped. This is the number
+// of removed and added words; the length of the text hardly matters.
+const MAX_EDITS = 2000;
 
 // Scripts written without spaces are compared per character, others per word.
 const TOKEN = /\s+|[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]|[\p{L}\p{N}\p{M}_]+(?:['’-][\p{L}\p{N}\p{M}_]+)*|[^\s]/gu;
 
 const tokenize = text => text.match(TOKEN) ?? [];
+
+/**
+ * Myers' algorithm: the fewest removals and additions that turn `a` into `b`.
+ * @returns {string[]|null} 'keep', 'remove' and 'add' in order, or null above MAX_EDITS
+ */
+function editScript(a, b) {
+    const n = a.length, m = b.length;
+    const limit = Math.min(n + m, MAX_EDITS);
+    // furthest[k + offset]: how far into `a` the best path on diagonal k (x - y) gets.
+    const offset = limit + 1;
+    const furthest = new Int32Array(2 * limit + 3);
+    const history = [];
+
+    const cameFromAdding = (reach, center, k, d) =>
+        k === -d || (k !== d && reach[center + k - 1] < reach[center + k + 1]);
+
+    for (let d = 0; d <= limit; d++) {
+        // Only diagonals -d-1 to d+1 are needed to retrace this step.
+        history.push(furthest.slice(offset - d - 1, offset + d + 2));
+        for (let k = -d; k <= d; k += 2) {
+            let x = cameFromAdding(furthest, offset, k, d)
+                ? furthest[offset + k + 1]
+                : furthest[offset + k - 1] + 1;
+            while (x < n && x - k < m && a[x] === b[x - k])
+                x++;
+            furthest[offset + k] = x;
+            if (x >= n && x - k >= m)
+                return retrace(history, cameFromAdding, n, m);
+        }
+    }
+    return null;
+}
+
+function retrace(history, cameFromAdding, n, m) {
+    const script = [];
+    let x = n, y = m;
+    for (let d = history.length - 1; d >= 0; d--) {
+        const reach = history[d], center = d + 1;
+        const k = x - y;
+        const adding = cameFromAdding(reach, center, k, d);
+        const previousK = adding ? k + 1 : k - 1;
+        const previousX = d === 0 ? 0 : reach[center + previousK];
+        const previousY = d === 0 ? 0 : previousX - previousK;
+        while (x > previousX && y > previousY) {
+            script.push('keep');
+            x--;
+            y--;
+        }
+        if (d > 0)
+            script.push(adding ? 'add' : 'remove');
+        x = previousX;
+        y = previousY;
+    }
+    return script.reverse();
+}
 
 /**
  * @returns {Array|null} `{type:'keep', text}` and `{type:'change', removed, added}`
@@ -23,36 +79,16 @@ export function diffTexts(original, corrected) {
     const a = tokenize(original);
     const b = tokenize(corrected);
 
-    let start = 0;
-    while (start < a.length && start < b.length && a[start] === b[start])
-        start++;
-    let endA = a.length, endB = b.length;
-    while (endA > start && endB > start && a[endA - 1] === b[endB - 1]) {
-        endA--;
-        endB--;
-    }
-
-    const n = endA - start, m = endB - start;
-    if (n * m > MAX_CELLS)
+    const script = editScript(a, b);
+    if (!script)
         return null;
-
-    // Longest common subsequence, measured from the end.
-    const width = m + 1;
-    const lengths = new Uint32Array((n + 1) * width);
-    for (let i = n - 1; i >= 0; i--) {
-        for (let j = m - 1; j >= 0; j--) {
-            lengths[i * width + j] = a[start + i] === b[start + j]
-                ? lengths[(i + 1) * width + j + 1] + 1
-                : Math.max(lengths[(i + 1) * width + j], lengths[i * width + j + 1]);
-        }
-    }
 
     const segments = [];
     const keep = text => {
         const last = segments.at(-1);
         if (last?.type === 'keep')
             last.text += text;
-        else if (text)
+        else
             segments.push({ type: 'keep', text });
     };
     const change = (removed, added) => {
@@ -73,20 +109,17 @@ export function diffTexts(original, corrected) {
         }
     };
 
-    keep(a.slice(0, start).join(''));
     let i = 0, j = 0;
-    while (i < n || j < m) {
-        if (i < n && j < m && a[start + i] === b[start + j]) {
-            keep(a[start + i]);
-            i++;
+    for (const step of script) {
+        if (step === 'keep') {
+            keep(a[i++]);
             j++;
-        } else if (j >= m || (i < n && lengths[(i + 1) * width + j] >= lengths[i * width + j + 1])) {
-            change(a[start + i++], '');
+        } else if (step === 'remove') {
+            change(a[i++], '');
         } else {
-            change('', b[start + j++]);
+            change('', b[j++]);
         }
     }
-    keep(a.slice(endA).join(''));
     return segments;
 }
 
