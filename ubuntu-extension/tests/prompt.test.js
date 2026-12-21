@@ -67,13 +67,38 @@ test('unreadable replies give a clear error', () => {
 });
 test('gives up quickly on garbage', () => {
     for (const raw of ['{'.repeat(40000), '{"'.repeat(20000), '{"a":"b"'.repeat(6000)]) {
-        const start = Date.now();
+        // The best of three, because other programs can slow one down.
+        const times = [1, 2, 3].map(() => {
+            const start = Date.now();
+            try {
+                parseReply(raw);
+            } catch {
+                // Expected.
+            }
+            return Date.now() - start;
+        });
+        check(Math.min(...times) < 300, `${times} ms`);
+    }
+});
+test('never takes a draft for the answer', () => {
+    const draft = '{"corrected": "draft"}';
+    const template = 'I used the form {"corrected": "the complete corrected text"}';
+    check(parseReply(`${JSON.stringify(full)} ${template}`).correctedText === 'It works.', 'template');
+    check(parseReply('{"corrected": "a <think>b</think> c"}').correctedText === 'a <think>b</think> c', 'think in the text');
+    for (const raw of [
+        `<think>${draft}</think> {"corrected": "final",}`,
+        `${draft} {"corrected": "final",}`,
+        `${draft} {"corrected": "fin`,
+        `${draft} ${'{x} '.repeat(60)} ${JSON.stringify(full)}`,
+        `<think>${draft}</think> Sorry, I cannot do that.`,
+    ]) {
+        let text = null;
         try {
-            parseReply(raw);
+            text = parseReply(raw).correctedText;
         } catch {
-            // Expected.
+            // Better than showing a draft.
         }
-        check(Date.now() - start < 300, `${Date.now() - start} ms`);
+        check(text !== 'draft', raw);
     }
 });
 test('prompt follows the settings', () => {

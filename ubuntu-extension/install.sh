@@ -9,13 +9,21 @@ folders=(schemas lib ui icons)
 
 glib-compile-schemas --strict "$source/schemas"
 
-mkdir -p "$target"
-# Files that no longer exist in the source must not stay behind.
-for folder in "${folders[@]}"; do rm -rf "${target:?}/$folder"; done
-for item in metadata.json extension.js prefs.js stylesheet.css "${folders[@]}"; do
-    cp -r "$source/$item" "$target/"
-done
-echo "Installed in $target"
+if [ "$source" -ef "$target" ]; then
+    # Deleting old files here would delete the source.
+    echo "$target is a link to this folder, so there is nothing to copy."
+elif [ -L "$target" ]; then
+    echo "$target is a link to another folder. Remove the link first." >&2
+    exit 1
+else
+    mkdir -p "$target"
+    # Files that no longer exist in the source must not stay behind.
+    for folder in "${folders[@]}"; do rm -rf "${target:?}/$folder"; done
+    for item in metadata.json extension.js prefs.js stylesheet.css "${folders[@]}"; do
+        cp -r "$source/$item" "$target/"
+    done
+    echo "Installed in $target"
+fi
 
 if [ "${XDG_SESSION_TYPE:-}" = x11 ]; then
     restart='press Alt+F2, type r and press Enter'

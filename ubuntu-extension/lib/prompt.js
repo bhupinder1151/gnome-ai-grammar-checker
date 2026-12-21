@@ -14,9 +14,11 @@ const STYLES = {
 - Change a word only when it is wrong or unclear.`,
 };
 
+const PLACEHOLDER = 'the complete corrected text';
+
 const EXPLAIN = `Reply with only a JSON object in this form:
 {
-  "corrected": "the complete corrected text",
+  "corrected": "${PLACEHOLDER}",
   "mistakes": [{"original": "wrong words", "fixed": "corrected words", "why": "reason"}],
   "alternatives": ["another natural way to say it"],
   "tip": "one small English tip"
@@ -29,7 +31,7 @@ const EXPLAIN = `Reply with only a JSON object in this form:
 - If the text is already correct, return it unchanged with "mistakes": [], "alternatives": [] and "tip": "".`;
 
 const CORRECT_ONLY = `Reply with only a JSON object in this form:
-{"corrected": "the complete corrected text"}
+{"corrected": "${PLACEHOLDER}"}
 If the text is already correct, return it unchanged.`;
 
 export function buildPrompt({ style = 'workplace', explain = true } = {}) {
@@ -57,7 +59,7 @@ const escapeControlCharacters = json => json.replace(/"(?:[^"\\]|\\.)*"/gs, stri
 const asText = value => typeof value === 'string' ? value.trim() : '';
 const asList = value => Array.isArray(value) ? value : [];
 
-const MAX_ATTEMPTS = 50;
+const MAX_ATTEMPTS = 20;
 
 /** The end of the JSON object that starts at `start`, or -1. Braces inside strings do not count. */
 function objectEnd(raw, start) {
@@ -75,24 +77,29 @@ function objectEnd(raw, start) {
 
 /**
  * Some models wrap the JSON in a code block, add sentences around it or write a
- * draft first, so this looks for the last object that has a corrected text.
+ * draft first, so this looks for the last object that has a corrected text. If
+ * something after a draft cannot be read, it gives null: a draft must never be
+ * shown as the answer.
  */
 function findReply(raw) {
+    raw = raw.replace(/^\s*<think>.*?<\/think>/s, '');
     let reply = null;
-    // The limit keeps a broken reply from freezing the desktop.
     let start = raw.indexOf('{');
-    for (let attempts = 0; start !== -1 && attempts < MAX_ATTEMPTS; attempts++) {
+    // The limit keeps a broken reply from freezing the desktop.
+    for (let attempts = 0; start !== -1; attempts++) {
+        if (attempts === MAX_ATTEMPTS)
+            return null;
         const end = objectEnd(raw, start);
         let next = start + 1;
-        if (end !== -1) {
-            try {
-                const object = JSON.parse(escapeControlCharacters(raw.slice(start, end)));
-                if (asText(object.corrected))
-                    reply = object;
-                next = end;
-            } catch {
-                // Not JSON: look further.
-            }
+        try {
+            const object = JSON.parse(escapeControlCharacters(raw.slice(start, end === -1 ? undefined : end)));
+            const text = asText(object.corrected);
+            if (text && !(reply && text === PLACEHOLDER))
+                reply = object;
+            next = end;
+        } catch {
+            if (/^\{\s*"corrected"/.test(raw.slice(start, start + 100)))
+                reply = null;
         }
         start = raw.indexOf('{', next);
     }

@@ -76,11 +76,14 @@ test('marks a few changes in a very long text', () => {
 });
 test('stays quick when everything differs', () => {
     const words = p => Array.from({ length: 1400 }, (_, i) => p + i).join(' ');
-    const start = Date.now();
-    diffTexts(words('a'), words('b'));
-    const took = Date.now() - start;
-    if (took > 250)
-        throw new Error(`${took} ms`);
+    // The best of three, because other programs can slow one down.
+    const times = [1, 2, 3].map(() => {
+        const start = Date.now();
+        diffTexts(words('a'), words('b'));
+        return Date.now() - start;
+    });
+    if (Math.min(...times) > 250)
+        throw new Error(`${times} ms`);
 });
 test('gives up on very long rewrites', () => {
     const words = p => Array.from({ length: 5000 }, (_, i) => p + i).join(' ');

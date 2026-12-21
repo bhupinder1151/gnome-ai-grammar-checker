@@ -1,8 +1,10 @@
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 
+const DAMAGED_PREFIX = 'history.json.damaged-';
+
 const isUsable = entry => typeof entry?.id === 'string' && typeof entry.originalText === 'string' &&
-    typeof entry.correctedText === 'string' && Number.isInteger(entry.timestamp) &&
+    typeof entry.correctedText === 'string' && Number.isSafeInteger(entry.timestamp) &&
     GLib.DateTime.new_from_unix_local(entry.timestamp) !== null; // null: out of range
 
 /**
@@ -84,7 +86,7 @@ export class HistoryService {
             }
             // Saving would lose whatever cannot be used, so keep the old file.
             if (!entries?.every(isUsable))
-                this._historyFile.set_display_name(`history.json.damaged-${GLib.get_real_time()}`, null);
+                this._historyFile.set_display_name(`${DAMAGED_PREFIX}${GLib.get_real_time()}`, null);
             await this._saveEntries(update((entries ?? []).filter(isUsable)));
         });
         this._lastChange = change.catch(() => {});
@@ -120,6 +122,13 @@ export class HistoryService {
 
     async clear() {
         await this._change(() => []);
+        // Copies of damaged files hold old texts too.
+        const files = this._dirFile.enumerate_children('standard::name', Gio.FileQueryInfoFlags.NONE, null);
+        for (const info of files) {
+            if (info.get_name().startsWith(DAMAGED_PREFIX))
+                files.get_child(info).delete(null);
+        }
+        files.close(null);
     }
 
     /**

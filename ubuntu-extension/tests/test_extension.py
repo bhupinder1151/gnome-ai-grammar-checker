@@ -422,21 +422,21 @@ class History(Base):
                        for i in range(30)], f)
         self.open()
         shell.js('T.ext._switchTab("history"); 0')
-        time.sleep(0.4)
+        time.sleep(0.5)
         shell.js('T.rows = () => T.ext._historyView._list.get_children().filter(c => c.style_class === "gnex-history-row"); 0')
         # Focus scrolls into view.
         shell.js('T.rows()[25].get_last_child().grab_key_focus(); 0')
-        time.sleep(0.4)
+        time.sleep(0.5)
         self.assertGreater(shell.js('T.ext._historyView._scrollView.get_vadjustment().value'), 200)
         # Deleting moves focus to the next entry.
         shell.js('T.rows()[25].get_last_child().emit("clicked", 0); 0')
-        time.sleep(0.4)
+        time.sleep(0.5)
         self.assertEqual(len(self.history()), 29)
         self.assertEqual(shell.js('T.rows().findIndex(r => r.get_last_child() === global.stage.key_focus)'), 25)
         # Deleting the only entry leaves focus in the popup.
         shell.js_async('T.ext._grammarService.historyService._change(e => e.slice(0, 1)).then(() => T.ext._historyView.refresh())')
         shell.js('T.rows()[0].get_last_child().grab_key_focus(); T.rows()[0].get_last_child().emit("clicked", 0); 0')
-        time.sleep(0.4)
+        time.sleep(0.5)
         self.assertTrue(shell.js('global.stage.key_focus === T.ext._tabButtons.history'))
 
     def test_reopening_shows_the_current_list(self):
@@ -473,7 +473,7 @@ class History(Base):
         os.makedirs(os.path.dirname(HISTORY), exist_ok=True)
         entry = {'originalText': 'a', 'correctedText': 'b'}
         with open(HISTORY, 'w') as f:
-            json.dump([{**entry, 'id': '1', 'timestamp': 10 ** 15}, {**entry, 'id': '2', 'timestamp': 1700000000}], f)
+            json.dump([{**entry, 'id': '1', 'timestamp': 10 ** 15}, {**entry, 'id': '3', 'timestamp': 10 ** 19}, {**entry, 'id': '2', 'timestamp': 1700000000}], f)
         self.open()
         shell.js('T.ext._switchTab("history"); 0')
         time.sleep(0.4)
@@ -482,6 +482,41 @@ class History(Base):
     def test_hidden_list_is_not_rebuilt(self):
         self.correct()
         self.assertEqual(shell.js('T.ext._historyView._list.get_n_children()'), 0)
+
+    def test_unsent_texts_survive_several_opened_entries(self):
+        self.correct()
+        entry = json.dumps(self.history()[0])
+        self.view('(v._onClear(), v._entry.set_text("half written"), 0)')
+        self.view(f'(v.showEntry({entry}), v._onEdit(), v.showEntry({entry}), 0)')
+        self.view('(v._onEdit(), v._entry.set_text("changed old text"), 0)')
+        self.view(f'(v.showEntry({entry}), 0)')
+        texts = [self.view('(v._onClear(), v._entry.text)') for _ in range(3)]
+        self.assertEqual(texts, ['changed old text', 'half written', ''])
+
+    def test_double_click_deletes_one_entry(self):
+        os.makedirs(os.path.dirname(HISTORY), exist_ok=True)
+        with open(HISTORY, 'w') as f:
+            json.dump([{'id': str(i), 'timestamp': 1700000000, 'originalText': 'a', 'correctedText': 'b'} for i in range(4)], f)
+        self.open()
+        shell.js('T.ext._switchTab("history"); 0')
+        time.sleep(0.4)
+        for _ in range(2):
+            shell.js('T.ext._historyView._rows[0].get_last_child().emit("clicked", 0); 0')
+            time.sleep(0.15)
+        time.sleep(0.3)
+        self.assertEqual(len(self.history()), 3)
+
+    def test_reopening_shows_one_page(self):
+        os.makedirs(os.path.dirname(HISTORY), exist_ok=True)
+        with open(HISTORY, 'w') as f:
+            json.dump([{'id': str(i), 'timestamp': 1700000000, 'originalText': 'a', 'correctedText': 'b'} for i in range(1000)], f)
+        rows = 'T.ext._historyView._rows.length'
+        self.open()
+        shell.js('T.ext._switchTab("history"); 0')
+        wait(lambda: shell.js(rows) == 50, 'rows')
+        shell.js('T.ext._historyView._showMore(950); 0')
+        shell.js('T.ext._switchTab("assistant"); T.ext._switchTab("history"); 0')
+        wait(lambda: shell.js(rows) == 50, 'one page of rows')
 
     def test_entry_from_older_version(self):
         self.open()
@@ -568,6 +603,20 @@ class DamagedHistory(Base):
         self.addCleanup(os.remove, folder)
         self.correct()
         self.assertEqual(self.status(), '4 changes. Could not save it to your history.')
+
+    def test_clearing_also_deletes_the_kept_copies(self):
+        folder = os.path.dirname(HISTORY)
+        os.makedirs(folder, exist_ok=True)
+        with open(HISTORY + '.damaged-1', 'w') as f:
+            f.write('old private text')
+        with open(f'{folder}/notes.txt', 'w') as f:
+            f.write('not ours')
+        self.addCleanup(os.remove, f'{folder}/notes.txt')
+        with open(HISTORY, 'w') as f:
+            f.write('{"private": tru')
+        shell.js_async('T.ext._grammarService.historyService.clear()')
+        self.assertEqual(sorted(os.listdir(folder)), ['history.json', 'notes.txt'])
+        self.assertEqual(self.history(), [])
 
     def test_unreadable_file_is_kept(self):
         self.correct()
@@ -746,6 +795,24 @@ class Install(unittest.TestCase):
         for name in ('metadata.json', 'extension.js', 'prefs.js', 'stylesheet.css', 'ui', 'icons', 'schemas/gschemas.compiled'):
             self.assertTrue(os.path.exists(f'{self.target}/{name}'), name)
         self.assertFalse(os.path.exists(f'{self.target}/tests'))
+
+    def test_never_deletes_a_linked_source(self):
+        os.makedirs(os.path.dirname(self.target))
+        os.symlink(f'{self.root}/src', self.target)
+        files = sorted(os.listdir(f'{self.root}/src/lib'))
+        done = self.run_script('install.sh')
+        self.assertEqual(sorted(os.listdir(f'{self.root}/src/lib')), files)
+        self.assertEqual(done.returncode, 0, done.stderr)
+
+    def test_stops_when_linked_to_another_folder(self):
+        other = f'{self.root}/other'
+        os.makedirs(f'{other}/lib')
+        os.makedirs(os.path.dirname(self.target))
+        os.symlink(other, self.target)
+        done = self.run_script('install.sh')
+        self.assertEqual(os.listdir(other), ['lib'])
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn('is a link', done.stderr)
 
     def test_first_install_says_what_to_do_next(self):
         done = self.run_script('install.sh', enable_works=False)

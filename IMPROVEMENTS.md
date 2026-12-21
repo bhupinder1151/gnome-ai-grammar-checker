@@ -34,3 +34,9 @@ Changes made on the `auto-improve` branch, newest last. Decisions made without a
 - 03:41 Replies where the AI adds comments or a draft around its answer can now be read, and a broken reply cannot freeze the desktop.
 - 03:41 If the keyring cannot be opened, the message says so in plain words.
 - 03:41 Corrected the guides: removed icon sizes that do not exist, wrong line numbers, and the claim that turning the extension off and on loads changed JavaScript.
+- 03:47 A second code review ran on the newer changes. The next lines fix what it found; each problem was reproduced with a test.
+- 03:47 `install.sh` could have deleted the source code if the installed extension was a link to this folder. It now notices the link and copies nothing. This never happened here, because no such link exists.
+- 03:47 Unsent texts are all kept when you open several history entries in a row. "Clear" brings them back one by one.
+- 03:47 An unfinished draft inside an AI reply is never shown as the correction.
+- 03:47 A double-click on the bin deletes one history entry, not two. The history opens with 50 entries again after "Show older". A timestamp that is too large no longer blocks the history.
+- 03:47 Known limit: deleting a single entry does not remove its text from a copy kept from a damaged file. "Clear all" does.

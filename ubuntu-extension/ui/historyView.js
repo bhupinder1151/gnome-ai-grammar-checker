@@ -23,6 +23,7 @@ export class HistoryView {
         this._shown = 0; // how many of them are in the list
         this._copiedBtn = null;
         this._copyTimeoutId = null;
+        this._deletedAt = 0;
         this._confirmTimeoutId = null; // set while 'Clear all' waits for a second click
         this._destroyed = false;
 
@@ -75,7 +76,8 @@ export class HistoryView {
         this.actor.add_child(footer);
     }
 
-    async refresh() {
+    /** @param {boolean} keepPages - keep the entries added with 'Show older' */
+    async refresh(keepPages = false) {
         const entries = await this._historyService.getEntries();
         if (this._destroyed)
             return;
@@ -97,7 +99,7 @@ export class HistoryView {
 
         this._entries = entries;
         this._lastDay = null;
-        const count = Math.max(PAGE_SIZE, this._shown);
+        const count = keepPages ? Math.max(PAGE_SIZE, this._shown) : PAGE_SIZE;
         this._shown = 0;
         this._showMore(count);
 
@@ -164,7 +166,14 @@ export class HistoryView {
             accessible_name: 'Delete',
             can_focus: true,
         });
-        deleteBtn.connect('clicked', () => this._change(() => this._historyService.deleteEntry(entry.id)));
+        deleteBtn.connect('clicked', () => {
+            // After a deletion, the next entry's button is under the pointer.
+            const now = GLib.get_monotonic_time();
+            if (now - this._deletedAt < DOUBLE_CLICK_MS * 1000)
+                return;
+            this._deletedAt = now;
+            this._change(() => this._historyService.deleteEntry(entry.id));
+        });
         row.add_child(deleteBtn);
 
         for (const button of row.get_children())
@@ -206,7 +215,7 @@ export class HistoryView {
         } catch (error) {
             console.error('[GrammarAssistant] Error updating history:', error);
         }
-        await this.refresh();
+        await this.refresh(true);
     }
 
     _onCopy(button, text) {
