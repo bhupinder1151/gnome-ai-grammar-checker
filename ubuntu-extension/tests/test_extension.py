@@ -250,6 +250,22 @@ class Robustness(Base):
         self.assertEqual(len(self.view('v._wrapped.map(l => l.text)')), 4)
         self.assert_not_cut_off()
 
+    def test_nothing_is_left_after_many_restarts(self):
+        def count():
+            shell.js('imports.system.gc(); 0')
+            return shell.js('(() => { let n = 0; const walk = a => { n++; a.get_children().forEach(walk); }; walk(global.stage); return n; })()')
+
+        def cycle(times):
+            for _ in range(times):
+                shell.js(f'T.Main.extensionManager.disableExtension("{UUID}"); 0')
+                wait(lambda: not shell.js('!!T.ext?._indicator'), 'disabled')
+                shell.js(f'T.Main.extensionManager.enableExtension("{UUID}"); 0')
+                wait(lambda: shell.js('!!T.ext?._indicator'), 'enabled')
+        cycle(2)
+        before = count()
+        cycle(15)
+        self.assertEqual(count(), before)
+
     def test_long_text(self):
         text = 'The quick brown fox jump over the lazy dog. ' * 60
         self.open(text)

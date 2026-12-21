@@ -28,3 +28,4 @@ Changes made on the `auto-improve` branch, newest last. Decisions made without a
 - 03:35 Opening the popup on the History tab shows the current list, also after clearing it in Settings.
 - 03:35 Testing a key you have not saved yet now reminds you to save it.
 - 03:35 Damaged history entries without an ID can no longer be deleted together by accident.
+- 03:37 New checks found no problems: 5,000 random texts with odd characters, and turning the extension on and off 15 times without leaving anything behind.

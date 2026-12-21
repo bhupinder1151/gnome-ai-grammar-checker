@@ -1,6 +1,7 @@
 // Run: gjs -m tests/markup.test.js
+import Pango from 'gi://Pango';
 import System from 'system';
-import { diffTexts, countChanges, toPangoMarkup, escapeMarkup } from '../lib/markup.js';
+import { diffTexts, countChanges, toPangoMarkup, mistakeMarkup, escapeMarkup } from '../lib/markup.js';
 
 let failed = 0;
 function test(name, fn) {
@@ -94,6 +95,25 @@ test('marks show old and new; clean view shows only new', () => {
     if (!/<span[^>]*strikethrough="true"[^>]*>dont<\/span> <span[^>]*>doesn't<\/span>/.test(marked))
         throw new Error(marked);
     equal(toPangoMarkup(s, false), "a &lt;x&gt; doesn't");
+});
+
+test('any text gives valid markup', () => {
+    let seed = 11;
+    const random = n => (seed = seed * 48271 % 2147483647) % n;
+    const pieces = ['<b>', '&amp;', '&', '"', "'", '\u0000', '\u001b', '\ufffe', '\uffff', '\ud83d', '\udc00', '👩‍👩‍👧', '\u200f',
+        'مرحبا', 'है', '你', '\n', '\r', '\t', '\u0085', '\u2028', ' ', 'word', '</span>', '%s', '\\'];
+    const text = () => Array.from({ length: random(8) }, () => pieces[random(pieces.length)]).join('');
+    for (let i = 0; i < 5000; i++) {
+        const [a, b, c] = [text(), text(), text()];
+        for (const markup of [toPangoMarkup(diffTexts(a, b), true), toPangoMarkup(diffTexts(a, b), false),
+            escapeMarkup(a), mistakeMarkup({ original: a, fixed: b, why: c })]) {
+            try {
+                Pango.parse_markup(markup, -1, '');
+            } catch (e) {
+                throw new Error(`${e.message} in ${JSON.stringify(markup)}`);
+            }
+        }
+    }
 });
 
 if (failed)
