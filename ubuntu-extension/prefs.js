@@ -11,6 +11,9 @@ import { GEMINI_MODELS } from './lib/providers/geminiProvider.js';
 import { AUTOMATIC } from './lib/providers/openRouterProvider.js';
 import { HistoryService } from './lib/historyService.js';
 
+// Plain text, so that <, > and & in a message are shown as they are.
+const showToast = (window, title) => window.add_toast(new Adw.Toast({ title, use_markup: false }));
+
 export default class GrammarAssistantPreferences extends ExtensionPreferences {
     fillPreferencesWindow(window) {
         const settings = this.getSettings();
@@ -103,7 +106,7 @@ export default class GrammarAssistantPreferences extends ExtensionPreferences {
         resetShortcutBtn.connect('clicked', () => {
             shortcutEntryRow.set_text('<Super><Alt>g');
             settings.set_strv('shortcut-toggle', ['<Super><Alt>g']);
-            window.add_toast(new Adw.Toast({ title: 'Shortcut reset to <Super><Alt>g' }));
+            showToast(window, 'Shortcut reset to <Super><Alt>g');
         });
 
         shortcutActionsBox.append(resetShortcutBtn);
@@ -158,9 +161,9 @@ export default class GrammarAssistantPreferences extends ExtensionPreferences {
             clearHistoryBtn.set_sensitive(false);
             try {
                 await historyService.clear();
-                window.add_toast(new Adw.Toast({ title: 'Local history cleared successfully.' }));
+                showToast(window, 'Local history cleared successfully.');
             } catch (err) {
-                window.add_toast(new Adw.Toast({ title: `Error: ${err.message}` }));
+                showToast(window, `Error: ${err.message}`);
             } finally {
                 clearHistoryBtn.set_sensitive(true);
             }
@@ -234,9 +237,9 @@ export default class GrammarAssistantPreferences extends ExtensionPreferences {
             try {
                 const models = await provider.fetchFreeModels();
                 row.setChoices([automatic, ...models.map(id => [id, id])]);
-                window.add_toast(new Adw.Toast({ title: `${models.length} free models available` }));
+                showToast(window, `${models.length} free models available`);
             } catch (err) {
-                window.add_toast(new Adw.Toast({ title: err.message }));
+                showToast(window, err.message);
             } finally {
                 loadBtn.set_sensitive(true);
             }
@@ -247,7 +250,6 @@ export default class GrammarAssistantPreferences extends ExtensionPreferences {
 
     /** API key and model of one AI service. */
     _createProviderGroup(window, settings, secretService, provider, { description, modelRow }) {
-        const toast = title => window.add_toast(new Adw.Toast({ title, use_markup: false }));
         const group = new Adw.PreferencesGroup({ title: provider.name, description });
 
         const keyRow = new Adw.PasswordEntryRow({ title: `${provider.name} API Key` });
@@ -260,9 +262,9 @@ export default class GrammarAssistantPreferences extends ExtensionPreferences {
         const run = (button, action) => button.connect('clicked', async () => {
             button.set_sensitive(false);
             try {
-                toast(await action(keyRow.get_text().trim()));
+                showToast(window, await action(keyRow.get_text().trim()));
             } catch (err) {
-                toast(err.message);
+                showToast(window, err.message);
             } finally {
                 button.set_sensitive(true);
             }
