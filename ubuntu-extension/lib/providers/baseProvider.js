@@ -1,43 +1,59 @@
+import Soup from 'gi://Soup?version=3.0';
+import { requestJson } from '../http.js';
+
 /**
- * BaseAIProvider defines the contract that all AI provider plugins must implement.
- * This allows adding OpenAI, Claude, DeepSeek, or local LLMs without modifying
- * the UI or history layers.
+ * What an AI service has to provide. Prompt and reply format are shared by all
+ * services (lib/prompt.js); a provider only knows how to send a prompt.
  */
 export class BaseAIProvider {
-    constructor(id, name) {
-        if (new.target === BaseAIProvider) {
+    /**
+     * @param {string} id - used for the 'active-provider' setting, the keyring and the `<id>-model` setting
+     * @param {string} name - shown to the user
+     * @param {string} baseUrl
+     */
+    constructor(id, name, baseUrl) {
+        if (new.target === BaseAIProvider)
             throw new TypeError('Cannot construct BaseAIProvider instances directly');
+        this.id = id;
+        this.name = name;
+        this.baseUrl = baseUrl;
+        this._session = new Soup.Session();
+    }
+
+    /**
+     * Sends the user's text with the given instructions.
+     * @returns {Promise<{text: string, model: string}>} the raw reply and the model that wrote it
+     */
+    async complete(_prompt, _text, _apiKey, { model: _model, cancellable: _cancellable } = {}) {
+        throw new Error('complete() must be implemented by provider');
+    }
+
+    /** Resolves if the key works, rejects with a readable error if not. */
+    async testKey(_apiKey, { model: _model } = {}) {
+        throw new Error('testKey() must be implemented by provider');
+    }
+
+    async _request(method, path, options) {
+        const { status, body } = await requestJson(this._session, method, this.baseUrl + path, options);
+        // OpenRouter can report an error inside a 200 reply.
+        if (status === 200 && body && !body.error)
+            return body;
+        throw this._error(body?.error?.code ?? status, body?.error?.message ?? `HTTP ${status}`);
+    }
+
+    _error(status, detail) {
+        switch (status) {
+        case 401:
+        case 403:
+            return new Error(`${this.name} did not accept your API key. Check it in Settings.`);
+        case 402:
+            return new Error(`${this.name} says your account is out of credit.`);
+        case 404:
+            return new Error(`This model is not available. Choose another in Settings. (${detail})`);
+        case 429:
+            return new Error(`${this.name} is busy or your limit is used up. Wait a moment, or choose another model in Settings.`);
+        default:
+            return new Error(`${this.name} error: ${detail}`);
         }
-        this._id = id;
-        this._name = name;
-    }
-
-    get id() {
-        return this._id;
-    }
-
-    get name() {
-        return this._name;
-    }
-
-    /**
-     * Fixes grammar and clarity of the input text.
-     * @param {string} text - Raw input text from the user.
-     * @param {string} apiKey - Decrypted API key from SecretService.
-     * @param {object} options - Configuration options (model, cancellable, etc.).
-     * @returns {Promise<{ correctedText: string, changes: string, rawResponse: string }>}
-     */
-    async fixGrammar(text, apiKey, options = {}) {
-        throw new Error('fixGrammar() must be implemented by provider');
-    }
-
-    /**
-     * Validates if the given API key is valid.
-     * @param {string} apiKey - API key to test.
-     * @param {object} options - Optional parameters.
-     * @returns {Promise<{ success: boolean, message: string }>}
-     */
-    async testConnection(apiKey, options = {}) {
-        throw new Error('testConnection() must be implemented by provider');
     }
 }

@@ -1,0 +1,347 @@
+"""End-to-end tests: every test drives the installed extension in a real GNOME Shell."""
+import json, os, subprocess, sys, threading, time, unittest
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+sys.path.insert(0, os.path.dirname(__file__))
+from shell import EXT_DIR, HISTORY, OUTPUT, SCHEMA, UUID, Shell, wait
+
+shell = None
+TYPED = 'I have did the changes but it dont <work> & fail.'
+REPLY = {
+    'corrected': 'I made the changes, but it doesn\'t <work> & fails.',
+    'mistakes': [{'original': 'have did', 'fixed': 'made', 'why': 'Use the simple past for a finished action.'},
+                 {'original': 'dont', 'fixed': "doesn't", 'why': 'Use "doesn\'t" with "it".'}],
+    'alternatives': ['I made the changes, but it still fails with <work> & I am not sure why, so could you take a look?'],
+    'tip': 'After "have", use the past participle: "have done".',
+}
+
+
+class FakeAI(BaseHTTPRequestHandler):
+    """Stands in for Gemini and OpenRouter."""
+    requests, script, delay = [], [], 0
+
+    def answer(self):
+        size = int(self.headers.get('Content-Length', 0))
+        body = json.loads(self.rfile.read(size)) if size else None
+        FakeAI.requests.append((self.path, dict(self.headers), body))
+        time.sleep(FakeAI.delay)
+        if FakeAI.script:
+            status, reply = FakeAI.script.pop(0)
+        elif 'generateContent' in self.path:
+            status, reply = 200, {'candidates': [{'content': {'parts': [{'text': json.dumps(REPLY)}]}}]}
+        else:
+            status, reply = 200, {'model': 'test/model:free', 'choices': [{'message': {'content': json.dumps(REPLY)}}]}
+        data = b'\n\n' + json.dumps(reply).encode()
+        self.send_response(status)
+        self.send_header('Content-Length', str(len(data)))
+        self.end_headers()
+        try:
+            self.wfile.write(data)
+        except OSError:
+            pass  # cancelled
+
+    do_GET = do_POST = answer
+
+    def log_message(self, *args):
+        pass
+
+
+def setUpModule():
+    global shell, server
+    server = ThreadingHTTPServer(('127.0.0.1', 0), FakeAI)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    shell = Shell()
+
+
+def tearDownModule():
+    shell.stop()
+
+
+class Base(unittest.TestCase):
+    fake = True
+    expect_errors = False
+
+    def setUp(self):
+        FakeAI.requests, FakeAI.script, FakeAI.delay = [], [], 0
+        self.log_start = shell.log_position()
+        if shell.js('!!T.ext?._indicator'):
+            shell.disable()
+        if os.path.exists(HISTORY):
+            os.remove(HISTORY)
+        shell.reset_settings()
+        shell.enable()
+        if self.fake:
+            shell.js(f'for (const p of T.ext._grammarService._providerFactory.providers)'
+                     f' p.baseUrl = "http://127.0.0.1:{server.server_port}"; 0')
+        self.save_key('gemini', 'gemini-key')
+        self.save_key('openrouter', 'router-key')
+
+    def tearDown(self):
+        failed = any(t is self for t, _ in self._outcome.result.failures + self._outcome.result.errors)
+        if failed:
+            shell.screenshot(f'FAILED-{self.id().split(".", 1)[1]}')
+        shell.js('T.ext?._indicator?.menu.close(); 0')
+        if not failed and not self.expect_errors:
+            errors = shell.errors_since(self.log_start)
+            self.assertFalse(errors, 'the extension logged errors:\n' + '\n'.join(errors[:3]))
+
+    # Helpers -------------------------------------------------------------
+    def save_key(self, provider, key):
+        shell.js_async(f'T.ext._grammarService._secretService.saveApiKey("{provider}", {json.dumps(key)})')
+
+    def view(self, code):
+        return shell.js(f'(v => {code})(T.ext._assistantView)')
+
+    def open(self, text=None):
+        shell.js('T.ext._indicator.menu.open(); 0')
+        if text is not None:
+            self.view(f'(v._entry.set_text({json.dumps(text)}), 0)')
+        time.sleep(0.4)  # opening animation
+
+    def correct(self, text=TYPED, timeout=6):
+        self.open(text)
+        self.view('(v._submit(), 0)')
+        wait(lambda: self.view('v._cancellable === null'), 'an answer', timeout)
+        time.sleep(0.3)
+
+    def status(self):
+        return self.view('v._status.text')
+
+    def history(self):
+        with open(HISTORY) as f:
+            return json.load(f)
+
+
+class Popup(Base):
+    def assert_not_cut_off(self):
+        bad = self.view('[v._resultLabel, ...v._wrapped].map(l => l.clutter_text).filter(t => t.height + 1 < '
+                        't.get_preferred_height(t.get_allocation_box().get_width())[1]).map(t => t.text)')
+        self.assertEqual(bad, [])
+
+    def test_shows_marks_and_explanations(self):
+        self.correct()
+        shell.screenshot('result')
+        self.assertEqual(self.status(), '4 changes')
+        self.assertIn('dont doesn\'t <work>', self.view('v._resultLabel.text'))
+        notes = self.view('v._wrapped.map(l => l.text)')
+        self.assertIn('Use the simple past for a finished action.', notes[0])
+        self.assertEqual(len(notes), 4)
+        self.assert_not_cut_off()
+        self.view('((a => a.value = a.upper)(v._sheet.get_vadjustment()), 0)')
+        shell.screenshot('result-scrolled')
+
+    def test_copy_gives_clean_text(self):
+        self.correct()
+        self.view('(v._copyBtn.emit("clicked", 0), 0)')
+        self.assertEqual(shell.js_async('T.clip()'), REPLY['corrected'])
+        self.view('(v._notes.get_children().find(c => c.style_class === "gnex-alternative").get_last_child().emit("clicked", 0), 0)')
+        self.assertEqual(shell.js_async('T.clip()'), REPLY['alternatives'][0])
+        self.assertEqual(self.view('v._copyBtn.label'), 'Copy')
+
+    def test_hide_marks_and_edit(self):
+        self.correct()
+        self.view('(v._onToggleMarks(), 0)')
+        self.assertEqual(self.view('v._resultLabel.text'), REPLY['corrected'])
+        self.view('(v._onEdit(), 0)')
+        self.assertEqual(self.view('v._entry.get_text()'), TYPED)
+        self.assertFalse(self.view('v._notes.visible'))
+
+    def test_ctrl_enter(self):
+        self.open('i goes')
+        shell.js('T.ctrlEnter(); 0')
+        wait(lambda: self.view('v._result !== null'), 'a result')
+
+    def test_answer_while_closed_is_not_cut_off(self):
+        FakeAI.delay = 0.6
+        self.open(TYPED)
+        self.view('(v._submit(), 0)')
+        shell.js('T.ext._indicator.menu.close(); 0')
+        wait(lambda: self.view('v._result !== null'), 'a result')
+        self.open()
+        self.assert_not_cut_off()
+
+    def test_cancel(self):
+        FakeAI.delay = 0.6
+        self.open(TYPED)
+        self.view('(v._submit(), 0)')
+        time.sleep(0.2)
+        shell.screenshot('waiting')
+        self.assertEqual(self.status(), 'Asking Google Gemini…')
+        self.view('(v._onClear(), 0)')
+        time.sleep(0.8)
+        self.assertFalse(self.view('v._result !== null'))
+        self.assertEqual(self.view('v._entry.get_text()'), TYPED)
+        self.assertFalse(os.path.exists(HISTORY), 'a cancelled correction was saved')
+
+    def test_disable_while_waiting(self):
+        FakeAI.delay = 0.5
+        self.open(TYPED)
+        self.view('(v._submit(), 0)')
+        time.sleep(0.1)
+        shell.disable()
+        time.sleep(0.8)
+
+    def test_long_text(self):
+        text = 'The quick brown fox jump over the lazy dog. ' * 60
+        self.open(text)
+        self.assertGreater(self.view('v._sheet.height'), 350)
+        shell.screenshot('long')
+
+
+class Services(Base):
+    def test_gemini_request(self):
+        self.correct()
+        path, headers, body = FakeAI.requests[0]
+        self.assertEqual(path, '/models/gemini-3.5-flash-lite:generateContent')
+        self.assertEqual(headers['x-goog-api-key'], 'gemini-key')
+        self.assertEqual(body['contents'][0]['parts'][0]['text'], TYPED)
+
+    def test_openrouter_request(self):
+        shell.setting('active-provider', 'openrouter')
+        self.correct()
+        path, headers, body = FakeAI.requests[0]
+        self.assertEqual(path, '/chat/completions')
+        self.assertEqual(headers['Authorization'], 'Bearer router-key')
+        self.assertEqual(len(body['models']), 3)
+        for model in body['models']:
+            self.assertTrue(model.endswith(':free') or model == 'openrouter/free', model)
+        self.assertEqual(self.history()[0]['model'], 'test/model:free')
+
+    def test_chosen_model_that_must_think(self):
+        shell.setting('active-provider', 'openrouter')
+        shell.setting('openrouter-model', 'a/b:free')
+        FakeAI.script = [(400, {'error': {'code': 400, 'message': 'Reasoning is mandatory for this endpoint'}})]
+        self.correct()
+        self.assertEqual([('reasoning' in body, body['model']) for _, _, body in FakeAI.requests],
+                         [(True, 'a/b:free'), (False, 'a/b:free')])
+        self.assertEqual(self.status(), '4 changes')
+
+    def test_style_and_explanation_settings(self):
+        shell.setting('writing-style', 'original')
+        shell.setting('explain-mistakes', 'false')
+        self.correct()
+        prompt = FakeAI.requests[0][2]['system_instruction']['parts'][0]['text']
+        self.assertIn("writer's own tone", prompt)
+        self.assertNotIn('"mistakes"', prompt)
+
+
+class Errors(Base):
+    expect_errors = True
+
+    def test_messages(self):
+        shell.setting('active-provider', 'openrouter')
+        for answer, expected in [
+            ((401, {'error': {'code': 401, 'message': 'x'}}), 'did not accept your API key'),
+            ((429, {'error': {'code': 429, 'message': 'x'}}), 'busy or your limit is used up'),
+            ((200, {'error': {'code': 502, 'message': 'Provider down'}}), 'Provider down'),
+            ((200, {'choices': [{'message': {'content': 'Sure!'}}]}), 'could not be read'),
+        ]:
+            FakeAI.script = [answer]
+            self.correct()
+            self.assertIn(expected, self.status())
+        shell.screenshot('error')
+
+    def test_missing_key(self):
+        shell.js_async('T.ext._grammarService._secretService.clearApiKey("gemini")')
+        self.correct()
+        self.assertEqual(self.status(), 'Add your Google Gemini API key in Settings first.')
+        self.assertEqual(FakeAI.requests, [])
+
+
+class History(Base):
+    def test_open_entry_with_notes(self):
+        self.correct()
+        self.view('(v._onClear(), 0)')
+        shell.js('T.ext._switchTab("history"); 0')
+        time.sleep(0.3)
+        shell.screenshot('history')
+        shell.js_async('T.ext._grammarService.historyService.getEntries().then(e => T.ext._historyView._onOpen(e[0]))')
+        time.sleep(0.2)
+        self.assertEqual(len(self.view('v._wrapped.map(l => l.text)')), 4)
+
+    def test_entry_from_older_version(self):
+        self.open()
+        shell.js('T.ext._assistantView.showEntry({originalText: "i goes", correctedText: "I go", changes: "| a | b |"}); 0')
+        self.assertEqual(self.status(), '1 change')
+
+    def test_cleared_elsewhere_stays_cleared(self):
+        self.correct('first')
+        with open(HISTORY, 'w') as f:  # what Settings does
+            f.write('[]')
+        self.view('(v._onClear(), 0)')
+        self.correct('second')
+        self.assertEqual([e['originalText'] for e in self.history()], ['second'])
+
+    def test_limit(self):
+        shell.setting('history-max-items', '2')
+        shell.js_async('Promise.all([1, 2, 3].map(n => T.ext._grammarService.historyService.addEntry('
+                       '{originalText: `${n}`, correctedText: `${n}`, notes: null, provider: "x", model: "y"})))')
+        self.assertEqual([e['originalText'] for e in self.history()], ['3', '2'])
+
+
+class Settings(Base):
+    def setUp(self):
+        super().setUp()
+        self.app = subprocess.Popen(['gjs', '-m', '/src/tests/settings_window.js', UUID], text=True,
+                                    stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+        self.addCleanup(self.app.kill)
+        wait(lambda: self.js('!!row("Service")'), 'the settings window', 10)
+
+    def js(self, code):
+        self.app.stdin.write(code + '\n')
+        self.app.stdin.flush()
+        answer = json.loads(self.app.stdout.readline())
+        self.assertNotIn('error', answer)
+        return answer['value']
+
+    def get(self, key):
+        return subprocess.check_output(['gsettings', '--schemadir', f'{EXT_DIR}/schemas', 'get', SCHEMA, key], text=True).strip()
+
+    def test_choices_are_saved(self):
+        wait(lambda: shell.js('global.get_window_actors().some(a => a.mapped && a.meta_window.title?.includes("GNEX"))'),
+             'the window to show', 10)
+        time.sleep(0.5)
+        shell.screenshot('settings')
+        self.js('row("Service").selected = 1; row("Writing Style").selected = 1; row("Explain My Mistakes").active = false; 0')
+        time.sleep(0.2)
+        self.assertEqual(self.get('active-provider'), "'openrouter'")
+        self.assertEqual(self.get('writing-style'), "'original'")
+        self.assertEqual(self.get('explain-mistakes'), 'false')
+
+    def test_all_texts_show(self):
+        with open(f'{OUTPUT}/session.log') as f:
+            self.assertNotIn('Failed to set text', f.read())
+
+    def test_each_service_has_its_own_key(self):
+        wait(lambda: self.js('row("OpenRouter API Key").text') == 'router-key', 'the saved key')
+        self.assertEqual(self.js('row("Google Gemini API Key").text'), 'gemini-key')
+        self.js('row("OpenRouter API Key").text = " new-key "; '
+                'all(Gtk.Button).filter(b => b.label === "Save Key")[1].emit("clicked"); 0')
+        read = lambda p: shell.js_async(f'T.ext._grammarService._secretService.getApiKey("{p}")')
+        wait(lambda: read('openrouter') == 'new-key', 'the new key')
+        self.assertEqual(read('gemini'), 'gemini-key')
+
+
+@unittest.skipUnless(os.environ.get('OPENROUTER_API_KEY'), 'needs OPENROUTER_API_KEY')
+class Live(Base):
+    fake = False
+
+    def test_real_free_model(self):
+        self.save_key('openrouter', os.environ['OPENROUTER_API_KEY'])
+        shell.setting('active-provider', 'openrouter')
+        started = time.time()
+        self.correct('Hi team, I have did the changes yesterday but it dont work on staging. '
+                     'Can you please tell what is the issue is?', timeout=65)
+        print(f'\n{time.time() - started:.1f}s: {self.status()}', flush=True)
+        shell.screenshot('live')
+        entry = self.history()[0]
+        print(json.dumps(entry, indent=1, ensure_ascii=False), flush=True)
+        self.assertTrue(entry['notes']['mistakes'])
+        models = shell.js_async('T.ext._grammarService.provider.fetchFreeModels()', timeout=20)
+        print(len(models), 'free models', flush=True)
+        self.assertTrue(models)
+        shell.js_async(f'T.ext._grammarService.provider.testKey({json.dumps(os.environ["OPENROUTER_API_KEY"])})', timeout=20)
+
+
+if __name__ == '__main__':
+    unittest.main(verbosity=2, testRunner=unittest.TextTestRunner(stream=sys.stdout, verbosity=2))

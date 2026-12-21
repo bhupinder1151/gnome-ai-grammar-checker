@@ -6,14 +6,16 @@ import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 
 import { SecretService } from './lib/secretService.js';
-import { GeminiProvider } from './lib/providers/geminiProvider.js';
+import { AIProviderFactory } from './lib/providers/providerFactory.js';
+import { GEMINI_MODELS } from './lib/providers/geminiProvider.js';
+import { AUTOMATIC } from './lib/providers/openRouterProvider.js';
 import { HistoryService } from './lib/historyService.js';
 
 export default class GrammarAssistantPreferences extends ExtensionPreferences {
     fillPreferencesWindow(window) {
         const settings = this.getSettings();
         const secretService = new SecretService();
-        const geminiProvider = new GeminiProvider();
+        const { providers } = new AIProviderFactory();
         const historyService = new HistoryService();
 
         window.set_default_size(620, 740);
@@ -26,158 +28,57 @@ export default class GrammarAssistantPreferences extends ExtensionPreferences {
         window.add(page);
 
         // ==========================================
-        // Group 1: API Credentials (Encrypted Keyring)
+        // Group 1: AI service
         // ==========================================
-        const credentialsGroup = new Adw.PreferencesGroup({
-            title: 'AI Credentials & Security',
-            description: 'API keys are stored encrypted in GNOME Keyring and never saved in plaintext.',
+        const serviceGroup = new Adw.PreferencesGroup({
+            title: 'AI Service',
+            description: 'Your text is sent only to the service you choose here, and only when you ask for a correction.',
         });
+        serviceGroup.add(this._createChoiceRow(settings, 'active-provider', {
+            title: 'Service',
+            choices: providers.map(provider => [provider.id, provider.name]),
+        }));
+        page.add(serviceGroup);
 
-        const apiKeyRow = new Adw.PasswordEntryRow({
-            title: 'Google Gemini API Key',
-        });
-
-        // Load existing key asynchronously from Keyring
-        secretService.getApiKey('gemini').then(existingKey => {
-            if (existingKey) {
-                apiKeyRow.set_text(existingKey);
-            }
-        }).catch(err => {
-            console.error('[GrammarAssistant] Error retrieving API key from keyring:', err);
-        });
-
-        credentialsGroup.add(apiKeyRow);
-
-        // Action Buttons Row (Save & Test)
-        const credentialActionsRow = new Adw.ActionRow({
-            title: 'Credential Actions',
-            subtitle: 'Save to Keyring or test connection to Google AI Studio',
-        });
-
-        const buttonBox = new Gtk.Box({
-            orientation: Gtk.Orientation.HORIZONTAL,
-            spacing: 8,
-            valign: Gtk.Align.CENTER,
-        });
-
-        const testBtn = new Gtk.Button({
-            label: 'Test Connection',
-        });
-
-        const saveBtn = new Gtk.Button({
-            label: 'Save Key',
-            css_classes: ['suggested-action'],
-        });
-
-        saveBtn.connect('clicked', async () => {
-            const enteredKey = apiKeyRow.get_text().trim();
-            saveBtn.set_sensitive(false);
-            try {
-                if (enteredKey) {
-                    await secretService.saveApiKey('gemini', enteredKey);
-                    window.add_toast(new Adw.Toast({ title: 'API key saved securely to GNOME Keyring!' }));
-                } else {
-                    await secretService.clearApiKey('gemini');
-                    window.add_toast(new Adw.Toast({ title: 'API key cleared from Keyring.' }));
-                }
-            } catch (err) {
-                window.add_toast(new Adw.Toast({ title: `Error: ${err.message}` }));
-            } finally {
-                saveBtn.set_sensitive(true);
-            }
-        });
-
-        testBtn.connect('clicked', async () => {
-            const enteredKey = apiKeyRow.get_text().trim();
-            if (!enteredKey) {
-                window.add_toast(new Adw.Toast({ title: 'Please enter an API key to test.' }));
-                return;
-            }
-
-            testBtn.set_sensitive(false);
-            testBtn.set_label('Testing...');
-            const model = settings.get_string('gemini-model');
-
-            try {
-                const res = await geminiProvider.testConnection(enteredKey, { model });
-                window.add_toast(new Adw.Toast({ title: res.message }));
-            } catch (err) {
-                window.add_toast(new Adw.Toast({ title: `Connection failed: ${err.message}` }));
-            } finally {
-                testBtn.set_sensitive(true);
-                testBtn.set_label('Test Connection');
-            }
-        });
-
-        buttonBox.append(testBtn);
-        buttonBox.append(saveBtn);
-        credentialActionsRow.add_suffix(buttonBox);
-        credentialsGroup.add(credentialActionsRow);
-
-        page.add(credentialsGroup);
+        const [gemini, openRouter] = ['gemini', 'openrouter'].map(id => providers.find(p => p.id === id));
+        page.add(this._createProviderGroup(window, settings, secretService, gemini, {
+            description: 'Get a key at aistudio.google.com. With a free key, Google may use your text to improve its products.',
+            modelRow: this._createChoiceRow(settings, 'gemini-model', {
+                title: 'Model',
+                subtitle: 'Flash Lite is cheapest',
+                choices: GEMINI_MODELS.map(id => [id, id]),
+            }),
+        }));
+        page.add(this._createProviderGroup(window, settings, secretService, openRouter, {
+            description: 'Get a key at openrouter.ai/keys. Most free models may store, train on or publish your text, so do not use them for private text.',
+            modelRow: this._createOpenRouterModelRow(window, settings, openRouter),
+        }));
 
         // ==========================================
-        // Group 2: Model Configuration & API Version
+        // Group 2: Corrections
         // ==========================================
-        const modelGroup = new Adw.PreferencesGroup({
-            title: 'AI Model & API Version',
-            description: 'Select the Google Gemini model variant and review active API version details.',
+        const correctionsGroup = new Adw.PreferencesGroup({ title: 'Corrections' });
+        correctionsGroup.add(this._createChoiceRow(settings, 'writing-style', {
+            title: 'Writing Style',
+            choices: [
+                ['workplace', 'Simple workplace English'],
+                ['original', 'Keep my own tone'],
+            ],
+        }));
+        const explainRow = new Adw.SwitchRow({
+            title: 'Explain My Mistakes',
+            subtitle: 'Show why each change was made, more natural options and a tip',
         });
-
-        // Gemini models ordered by lowest credit cost first
-        const defaultModels = [
-            'gemini-3.5-flash-lite',
-            'gemini-3.8-flash',
-            'gemini-3.7-flash',
-            'gemini-3.6-flash',
-            'gemini-flash-latest',
-            'gemini-pro-latest',
-        ];
-
-        let currentModel = settings.get_string('gemini-model');
-        if (!defaultModels.includes(currentModel) || currentModel.startsWith('gemini-1.') || currentModel.startsWith('gemini-2.')) {
-            currentModel = 'gemini-3.5-flash-lite';
-            settings.set_string('gemini-model', currentModel);
-        }
-
-        const modelStrings = Gtk.StringList.new(defaultModels);
-
-        const modelRow = new Adw.ComboRow({
-            title: 'Gemini Model',
-            subtitle: 'gemini-3.5-flash-lite uses the lowest credits / cost and is recommended for everyday proofreading',
-            model: modelStrings,
-        });
-
-        const selectedIndex = defaultModels.indexOf(currentModel);
-        if (selectedIndex >= 0) {
-            modelRow.set_selected(selectedIndex);
-        }
-
-        modelRow.connect('notify::selected', () => {
-            const idx = modelRow.get_selected();
-            if (idx >= 0 && idx < defaultModels.length) {
-                settings.set_string('gemini-model', defaultModels[idx]);
-            }
-        });
-
-        modelGroup.add(modelRow);
-
-        // API Protocol / Version Info Row
-        const apiVersionRow = new Adw.ActionRow({
-            title: 'Gemini API Protocol Version',
-            subtitle: 'v1beta (Google AI Studio REST endpoint: /v1beta/models/{model}:generateContent)',
-        });
-        apiVersionRow.set_subtitle('v1beta (Google AI Studio REST endpoint: /v1beta/models/{model}:generateContent)');
-        modelGroup.add(apiVersionRow);
-
-        page.add(modelGroup);
+        settings.bind('explain-mistakes', explainRow, 'active', Gio.SettingsBindFlags.DEFAULT);
+        correctionsGroup.add(explainRow);
+        page.add(correctionsGroup);
 
         // ==========================================
         // Group 3: Configurable Keyboard Shortcut
         // ==========================================
         const shortcutGroup = new Adw.PreferencesGroup({
             title: 'Keyboard Shortcut',
-            description: 'Set a custom global shortcut to open the popup. Examples: <Super><Alt>g, <Super>g, <Control><Alt>g',
+            description: 'Set a custom global shortcut to open the popup. Examples: &lt;Super&gt;&lt;Alt&gt;g, &lt;Control&gt;&lt;Alt&gt;g',
         });
 
         const currentShortcuts = settings.get_strv('shortcut-toggle');
@@ -227,7 +128,7 @@ export default class GrammarAssistantPreferences extends ExtensionPreferences {
         // Group 4: Local History & Privacy
         // ==========================================
         const historyGroup = new Adw.PreferencesGroup({
-            title: 'Local History & Privacy',
+            title: 'Local History and Privacy',
             description: 'Your text and corrections are stored locally and privately on your computer.',
         });
 
@@ -289,5 +190,108 @@ export default class GrammarAssistantPreferences extends ExtensionPreferences {
         aboutGroup.add(creditsRow);
 
         page.add(aboutGroup);
+    }
+
+    /** A drop-down for a string setting. `choices` holds [value, label] pairs. */
+    _createChoiceRow(settings, key, { title, subtitle = '', choices }) {
+        const row = new Adw.ComboRow({ title, subtitle });
+        let values = [];
+        let loading = false;
+        row.setChoices = newChoices => {
+            const current = settings.get_string(key);
+            // Keep a saved value that is not in the list.
+            if (!newChoices.some(([value]) => value === current))
+                newChoices = [...newChoices, [current, current]];
+            loading = true;
+            values = newChoices.map(([value]) => value);
+            row.set_model(Gtk.StringList.new(newChoices.map(([, label]) => label)));
+            row.set_selected(values.indexOf(current));
+            loading = false;
+        };
+        row.setChoices(choices);
+        row.connect('notify::selected', () => {
+            if (!loading && values[row.selected] !== undefined)
+                settings.set_string(key, values[row.selected]);
+        });
+        return row;
+    }
+
+    _createOpenRouterModelRow(window, settings, provider) {
+        const automatic = [AUTOMATIC, 'Automatic (free)'];
+        const row = this._createChoiceRow(settings, 'openrouter-model', {
+            title: 'Model',
+            subtitle: 'Single models are often busy',
+            choices: [automatic],
+        });
+        // The list changes often, so it is loaded when asked for.
+        const loadBtn = new Gtk.Button({ label: 'Load List', valign: Gtk.Align.CENTER });
+        loadBtn.connect('clicked', async () => {
+            loadBtn.set_sensitive(false);
+            try {
+                const models = await provider.fetchFreeModels();
+                row.setChoices([automatic, ...models.map(id => [id, id])]);
+                window.add_toast(new Adw.Toast({ title: `${models.length} free models available` }));
+            } catch (err) {
+                window.add_toast(new Adw.Toast({ title: err.message }));
+            } finally {
+                loadBtn.set_sensitive(true);
+            }
+        });
+        row.add_suffix(loadBtn);
+        return row;
+    }
+
+    /** API key and model of one AI service. */
+    _createProviderGroup(window, settings, secretService, provider, { description, modelRow }) {
+        const toast = title => window.add_toast(new Adw.Toast({ title, use_markup: false }));
+        const group = new Adw.PreferencesGroup({ title: provider.name, description });
+
+        const keyRow = new Adw.PasswordEntryRow({ title: `${provider.name} API Key` });
+        secretService.getApiKey(provider.id).then(key => {
+            if (key && !keyRow.get_text())
+                keyRow.set_text(key);
+        }).catch(err => console.error('[GrammarAssistant] Error reading the API key:', err));
+        group.add(keyRow);
+
+        const run = (button, action) => button.connect('clicked', async () => {
+            button.set_sensitive(false);
+            try {
+                toast(await action(keyRow.get_text().trim()));
+            } catch (err) {
+                toast(err.message);
+            } finally {
+                button.set_sensitive(true);
+            }
+        });
+        const testBtn = new Gtk.Button({ label: 'Test Key', valign: Gtk.Align.CENTER });
+        run(testBtn, async key => {
+            if (!key)
+                return 'Enter a key first.';
+            await provider.testKey(key, { model: settings.get_string(`${provider.id}-model`) });
+            return `Your ${provider.name} key works.`;
+        });
+        const saveBtn = new Gtk.Button({
+            label: 'Save Key',
+            valign: Gtk.Align.CENTER,
+            css_classes: ['suggested-action'],
+        });
+        run(saveBtn, async key => {
+            if (key) {
+                await secretService.saveApiKey(provider.id, key);
+                return `${provider.name} key saved.`;
+            }
+            await secretService.clearApiKey(provider.id);
+            return `${provider.name} key removed.`;
+        });
+        const actionsRow = new Adw.ActionRow({
+            title: 'Key',
+            subtitle: 'Saved encrypted in your GNOME Keyring',
+        });
+        actionsRow.add_suffix(testBtn);
+        actionsRow.add_suffix(saveBtn);
+        group.add(actionsRow);
+
+        group.add(modelRow);
+        return group;
     }
 }

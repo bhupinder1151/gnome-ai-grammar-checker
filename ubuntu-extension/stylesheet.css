@@ -69,7 +69,7 @@
 /* The sheet */
 .gnex-sheet {
     min-height: 132px;
-    max-height: 320px;
+    max-height: 400px;
     padding: 16px 18px;
     background-color: #dce7f6;
     border: 2px solid #dce7f6;
@@ -101,6 +101,46 @@
 .gnex-result {
     color: #1a2354;
     font-size: 12.5pt;
+}
+
+/* Notes under the corrected text */
+.gnex-notes {
+    spacing: 6px;
+    margin-top: 14px;
+    padding-top: 4px;
+    border-top: 1px solid #a9bbda;
+}
+
+.gnex-note-heading {
+    padding: 8px 0 0 0;
+    color: #45527f;
+    font-weight: bold;
+}
+
+.gnex-note {
+    /* No padding: the height is set from the text alone */
+    padding: 0;
+    color: #1a2354;
+}
+
+.gnex-alternative {
+    spacing: 8px;
+}
+
+.gnex-sheet-btn {
+    padding: 2px 8px;
+    border: 2px solid transparent;
+    border-radius: 6px;
+    color: #1a2354;
+    background-color: #c5d5ec;
+}
+
+.gnex-sheet-btn:hover {
+    background-color: #b3c7e4;
+}
+
+.gnex-sheet-btn:focus {
+    border-color: #1a2354;
 }
 
 /* Status */

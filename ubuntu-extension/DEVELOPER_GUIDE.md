@@ -27,13 +27,16 @@ ubuntu-extension/
 │   └── grammar-assistant-[16|24|32|48|64|128|256].png
 ├── lib/
 │   ├── grammarService.js   # Orchestrator & model auto-healing coordinator
+│   ├── prompt.js           # Instructions for the AI, and how its reply is read
+│   ├── http.js             # Sends requests
 │   ├── markup.js           # Compares texts and draws proofreader's marks
 │   ├── historyService.js   # Offline local history storage (~/.local/share/grammar-assistant/)
 │   ├── secretService.js    # GNOME Keyring encrypted credential vault (libsecret)
 │   └── providers/
 │       ├── baseProvider.js # Abstract base class for AI providers
-│       ├── geminiProvider.js # Gemini 3.x async Soup 3.0 HTTP client & prompt
-│       └── providerFactory.js # Multi-AI provider factory (Gemini, Claude, OpenAI)
+│       ├── geminiProvider.js # Google Gemini
+│       ├── openRouterProvider.js # OpenRouter, with a fallback chain of free models
+│       └── providerFactory.js # List of services
 ├── schemas/
 │   └── org.gnome.shell.extensions.bhupinder1151.grammar-assistant.gschema.xml
 └── ui/
@@ -121,47 +124,32 @@ gjs -m tests/markup.test.js
 
 | What to change | Where to edit | Details |
 | :--- | :--- | :--- |
-| **Default Model** | `schemas/...gschema.xml` (~line 11) | Change `<default>'gemini-3.5-flash-lite'</default>` |
-| **Available Models List** | `lib/grammarService.js` (`AVAILABLE_MODELS`) | Add or update models (e.g. `gemini-3.8-flash`, `gemini-3.7-flash`) |
-| **Encrypted Keyring Schema** | `lib/secretService.js` | GNOME Keyring schema `org.gnome.shell.extensions.bhupinder1151.grammar-assistant.key` |
-| **Test Connection Logic** | `prefs.js` (`testConnectionBtn`) | Sends a lightweight ping to Gemini using the entered/saved key |
+| **Default Gemini model** | `schemas/...gschema.xml` and `GEMINI_MODELS` | The first model in the list is the default |
+| **Free models tried by "Automatic"** | `lib/providers/openRouterProvider.js` | `AUTOMATIC_MODELS`, three at most |
+| **Keyring schema** | `lib/secretService.js` | One key per provider ID |
+| **Key and model rows** | `prefs.js` | `_createProviderGroup` |
 | **Shortcut Configuration** | `prefs.js` (`shortcutEntryRow`) | Parses GTK accelerators and saves to GSettings `shortcut-toggle` |
 | **About & Credits Group** | `prefs.js` (lines ~260–275) | Contains "GNEX Grammar Assistant Extension" and **"Made using AI and me" / "Bhupinder Singh"** |
 
 ---
 
-### 6. AI Prompt & Multi-Provider Engine
+### 6. AI Prompt & Services
 
-- **Active Provider**: `lib/providers/geminiProvider.js`
-- **Base Interface**: `lib/providers/baseProvider.js`
-- **Coordinator**: `lib/grammarService.js`
+- **Prompt, writing styles and reply format**: `lib/prompt.js`, shared by all services. After changing it, run `gjs -m tests/prompt.test.js`.
+- **Services**: `lib/providers/`. A provider only knows how to send a prompt and test a key.
 
-#### Customizing the Proofreading Behavior:
-In `lib/providers/geminiProvider.js` (~lines 10–35), edit `SYSTEM_INSTRUCTION`:
-```javascript
-const SYSTEM_INSTRUCTION = `You are a professional grammar and writing clarity assistant.
-Your task is to fix grammar, spelling, punctuation, phrasing, and readability.
-
-CRITICAL RULES:
-1. Preserve the user's original voice, tone, and formatting.
-2. Return your answer in exactly two parts:
-   ### Corrected Text
-   [clean corrected text here]
-   ### Changes Made
-   | Original | Corrected | Reason |
-   | ... | ... | ... |
-`;
-```
-
-#### Adding New AI Providers (OpenAI / Claude / DeepSeek / Ollama):
-1. Create a new provider file: `lib/providers/openaiProvider.js` extending `BaseProvider`.
-2. Implement `async fixGrammar(text)` and `async testConnection()`.
-3. Register the provider in `lib/providers/providerFactory.js`.
-4. Add the provider key to `schemas/...gschema.xml`.
+To add a service:
+1. Create a subclass of `BaseAIProvider` with `complete()` and `testKey()`.
+2. Add it to the list in `lib/providers/providerFactory.js`.
+3. Add a `<id>-model` key to the schema.
+4. Add its group in `prefs.js` with `_createProviderGroup`.
 
 ---
 
 ## How to Test Edits
+
+### In Docker
+`./tests/run.sh` runs every test in a real GNOME Shell, and `./tests/app.sh` opens the extension in a window. Both use your current code, and neither installs anything.
 
 ### The 1-Second Reload Cycle (Inner Loop)
 Whenever you make any changes to `.js`, `.css`, `.xml`, or `icons`, run:
@@ -204,7 +192,7 @@ gnome-extensions prefs gnex-grammar-assistant@bhupinder1151.github.io
   ```
 - **Inspect stored GNOME Keyring secret**:
   ```bash
-  secret-tool lookup app org.gnome.shell.extensions.bhupinder1151.grammar-assistant provider gemini
+  secret-tool lookup xdg:schema org.gnome.shell.extensions.bhupinder1151.grammar_assistant provider gemini
   ```
 
 ---
@@ -216,7 +204,7 @@ Before publishing or sharing the extension, complete this checklist:
 ### 1. GNOME Extensions Review Guidelines Checklist
 
 The official review team at [extensions.gnome.org (EGO)](https://extensions.gnome.org/) requires:
-* [x] **No Unsolicited Network Calls**: API calls are only made when the user explicitly clicks "Correct" or "Test Connection". Never make background calls on startup or enable.
+* [x] **No Unsolicited Network Calls**: API calls are only made when the user explicitly clicks "Correct", "Test Key" or "Load List". Never make background calls on startup or enable.
 * [x] **No `eval()` or Function Constructors**: Code uses clean ES module imports without dynamic string execution.
 * [x] **Clean Lifecycle on `disable()`**:
   - In `extension.js`, `disable()` must unbind all shortcuts (`Main.wm.removeKeybinding`).

@@ -4,7 +4,7 @@ import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Pango from 'gi://Pango';
 
-import { diffTexts, countChanges, toPangoMarkup, escapeMarkup } from '../lib/markup.js';
+import { diffTexts, countChanges, toPangoMarkup, mistakeMarkup, escapeMarkup } from '../lib/markup.js';
 
 /**
  * One sheet of paper with two states: writing (the entry) and result (the
@@ -15,8 +15,10 @@ export class AssistantView {
         this._grammarService = grammarService;
         this._onEntryAdded = onEntryAdded;
         this._result = null; // { correctedText, segments, count }
+        this._wrapped = []; // labels in the notes whose height is set by _queueFit
         this._showMarks = true;
         this._cancellable = null; // set while a request is running
+        this._copiedBtn = null;
         this._resetCopyTimeoutId = null;
         this._fitIdleId = null;
 
@@ -99,6 +101,13 @@ export class AssistantView {
 
         this._page.add_child(this._entry);
         this._page.add_child(this._resultLabel);
+        this._notes = new St.BoxLayout({ vertical: true, style_class: 'gnex-notes', x_expand: true, visible: false });
+        this._page.add_child(this._notes);
+        // Heights cannot be measured while the popup is closed.
+        this._page.connect('notify::mapped', () => {
+            if (this._page.mapped)
+                this._queueFit();
+        });
         this._sheet.set_child(this._page);
         // Pasted text makes the page taller only after the cursor has moved.
         this._sheet.get_vadjustment().connect('notify::upper', () => {
@@ -132,7 +141,7 @@ export class AssistantView {
         this._editBtn = button('Edit', 'gnex-btn', () => this._onEdit());
         this._marksBtn = button('Hide marks', 'gnex-btn', () => this._onToggleMarks());
         this._submitBtn = button('Correct', 'gnex-btn gnex-btn-main', () => this._submit());
-        this._copyBtn = button('Copy', 'gnex-btn gnex-btn-main', () => this._onCopy());
+        this._copyBtn = button('Copy', 'gnex-btn gnex-btn-main', () => this._copy(this._copyBtn, this._result.correctedText));
 
         for (const btn of [this._clearBtn, this._editBtn, this._marksBtn])
             row.add_child(btn);
@@ -150,10 +159,11 @@ export class AssistantView {
             return;
         this._fitIdleId = GLib.idle_add(GLib.PRIORITY_HIGH_IDLE, () => {
             this._fitIdleId = null;
-            const actor = this._result ? this._resultLabel : this._entry;
-            // `width` would give the unwrapped width while a relayout is pending.
-            const width = this._page.get_allocation_box().get_width();
-            if (width > 0) {
+            for (const actor of this._result ? [this._resultLabel, ...this._wrapped] : [this._entry]) {
+                // `width` would give the unwrapped width while a relayout is pending.
+                const width = actor.get_allocation_box().get_width();
+                if (!actor.mapped || width <= 0)
+                    continue;
                 const [, natural] = actor.get_clutter_text().get_preferred_height(width);
                 actor.set_height(Math.ceil(natural));
             }
@@ -182,6 +192,7 @@ export class AssistantView {
         this._entry.visible = !done;
         this._entry.get_clutter_text().set_editable(!busy);
         this._resultLabel.visible = done;
+        this._notes.visible = done && this._notes.get_n_children() > 0;
 
         this._submitBtn.visible = !done;
         this._submitBtn.reactive = !busy;
@@ -231,17 +242,17 @@ export class AssistantView {
 
         const cancellable = new Gio.Cancellable();
         this._cancellable = cancellable;
-        this._setStatus('Reading your text…');
+        this._setStatus(`Asking ${this._grammarService.provider.name}…`);
         this._update();
 
         // A cancelled request must not touch the view: it may show something
         // else by now, or be destroyed.
         try {
-            const result = await this._grammarService.fixGrammar(text, cancellable);
+            const entry = await this._grammarService.fixGrammar(text, cancellable);
             if (cancellable.is_cancelled())
                 return;
             this._cancellable = null;
-            this._showResult(text, result.correctedText);
+            this._showResult(entry);
             this.focusInput();
         } catch (error) {
             if (cancellable.is_cancelled())
@@ -264,15 +275,16 @@ export class AssistantView {
     showEntry(entry) {
         this._cancelRequest();
         this._entry.set_text(entry.originalText);
-        this._showResult(entry.originalText, entry.correctedText);
+        this._showResult(entry);
     }
 
-    _showResult(originalText, correctedText) {
+    _showResult({ originalText, correctedText, notes }) {
         const segments = diffTexts(originalText, correctedText);
         const count = segments ? countChanges(segments) : 0;
         this._result = { correctedText, segments, count };
         this._showMarks = true;
         this._resetCopyLabel();
+        this._renderNotes(notes);
         this._renderResult();
         this._update();
 
@@ -292,6 +304,52 @@ export class AssistantView {
             : escapeMarkup(correctedText));
         this._marksBtn.set_label(this._showMarks ? 'Hide marks' : 'Show marks');
         this._queueFit();
+    }
+
+    /** Explanations below the corrected text. Entries from older versions have none. */
+    _renderNotes(notes) {
+        this._resetCopyLabel();
+        this._wrapped = [];
+        this._notes.destroy_all_children();
+        const { mistakes = [], alternatives = [], tip = '' } = notes ?? {};
+
+        const addLabel = (parent, styleClass, markup) => {
+            const label = new St.Label({ style_class: styleClass, x_expand: true });
+            const text = label.get_clutter_text();
+            text.set_line_wrap(true);
+            text.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR);
+            text.set_ellipsize(Pango.EllipsizeMode.NONE);
+            text.set_markup(markup);
+            parent.add_child(label);
+            this._wrapped.push(label);
+        };
+        const addHeading = text => this._notes.add_child(new St.Label({ text, style_class: 'gnex-note-heading' }));
+
+        if (mistakes.length > 0) {
+            addHeading('Why');
+            for (const mistake of mistakes)
+                addLabel(this._notes, 'gnex-note', mistakeMarkup(mistake));
+        }
+        if (alternatives.length > 0) {
+            addHeading('You could also say');
+            for (const alternative of alternatives) {
+                const row = new St.BoxLayout({ style_class: 'gnex-alternative', x_expand: true });
+                addLabel(row, 'gnex-note', escapeMarkup(alternative));
+                const copyBtn = new St.Button({
+                    label: 'Copy',
+                    style_class: 'gnex-sheet-btn',
+                    can_focus: true,
+                    y_align: Clutter.ActorAlign.START,
+                });
+                copyBtn.connect('clicked', () => this._copy(copyBtn, alternative));
+                row.add_child(copyBtn);
+                this._notes.add_child(row);
+            }
+        }
+        if (tip) {
+            addHeading('Tip');
+            addLabel(this._notes, 'gnex-note', escapeMarkup(tip));
+        }
     }
 
     _onToggleMarks() {
@@ -320,13 +378,14 @@ export class AssistantView {
         this.focusInput();
     }
 
-    _onCopy() {
-        St.Clipboard.get_default().set_text(St.ClipboardType.CLIPBOARD, this._result.correctedText);
+    _copy(button, text) {
+        St.Clipboard.get_default().set_text(St.ClipboardType.CLIPBOARD, text);
         this._resetCopyLabel();
-        this._copyBtn.set_label('Copied');
+        button.set_label('Copied');
+        this._copiedBtn = button;
         this._resetCopyTimeoutId = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 2, () => {
             this._resetCopyTimeoutId = null;
-            this._copyBtn.set_label('Copy');
+            this._resetCopyLabel();
             return GLib.SOURCE_REMOVE;
         });
     }
@@ -336,7 +395,8 @@ export class AssistantView {
             GLib.source_remove(this._resetCopyTimeoutId);
             this._resetCopyTimeoutId = null;
         }
-        this._copyBtn.set_label('Copy');
+        this._copiedBtn?.set_label('Copy');
+        this._copiedBtn = null;
     }
 
     destroy() {

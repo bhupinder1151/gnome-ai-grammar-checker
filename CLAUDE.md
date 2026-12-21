@@ -10,12 +10,18 @@ Project rules from `agents.md`: never hardcode or log API keys, keep history str
 
 ## Commands
 
-Run from `ubuntu-extension/`. There is no package manager or linter. Only `lib/markup.js` has tests; everything else is checked in a running shell.
+Run from `ubuntu-extension/`. There is no package manager or linter. End-to-end tests drive the extension in a headless GNOME Shell inside Docker, with a fake AI server and a real keyring.
 
 ```bash
 ./install.sh   # compile schemas, copy to ~/.local/share/gnome-shell/extensions/<UUID>, enable
 ./reload.sh    # same copy, then disable/enable and grep recent shell logs
-gjs -m tests/markup.test.js   # exits 1 on failure
+
+./tests/run.sh                  # all tests; logs and screenshots in tests/output
+./tests/run.sh Popup.test_cancel   # one group or one test
+OPENROUTER_API_KEY=... ./tests/run.sh Live   # ask a real free model
+gjs -m tests/markup.test.js     # pure JS tests, no Docker (also prompt.test.js)
+./tests/app.sh                  # open the extension in a window (needs X11)
+
 ./pack.sh      # build <UUID>.shell-extension.zip for extensions.gnome.org
 
 gnome-extensions prefs gnex-grammar-assistant@bhupinder1151.github.io
@@ -36,23 +42,19 @@ The code runs in two separate processes that share only GSettings, the GNOME Key
 
 Modules in `lib/` are imported by both, so they may only use neutral libraries (Gio, GLib, Soup, Secret).
 
-Request flow: `AssistantView._onSubmit` → `GrammarService.fixGrammar` → read provider and model from GSettings → `SecretService.getApiKey` → provider from `AIProviderFactory` → `HistoryService.addEntry` → the view renders the result, and a callback wired in `extension.js` refreshes `HistoryView`.
+Request flow: `AssistantView._submit` → `GrammarService.fixGrammar` → key from `SecretService` → `buildPrompt` → `provider.complete` → `parseReply` → `HistoryService.addEntry`. The saved entry is what the view shows, and a callback wired in `extension.js` refreshes `HistoryView`.
 
 Views are plain classes exposing an `actor` property, not GObject subclasses.
 
 ### Couplings that span files
 
-- **Gemini response format**: `SYSTEM_INSTRUCTION` in `geminiProvider.js` requests a code block followed by a two-column `| Original | Corrected |` table, or "No errors found". `_parseResponse` in the same file splits on the code block. The table is saved to history but not displayed.
-- **Marks**: the changes shown come from `diffTexts` in `lib/markup.js`, which compares the typed and corrected text, not from Gemini's table. Mark colours are constants there because Pango markup cannot use `stylesheet.css`; keep them in step with the palette listed at the top of that file.
+- **Reply format**: `lib/prompt.js` holds both the JSON format asked for and `parseReply`, which reads it. All providers share it. `notes` (mistakes, alternatives, tip) is saved in history; entries from older versions do not have it.
+- **Marks**: the changes shown come from `diffTexts` in `lib/markup.js`, which compares the typed and corrected text, not from the AI's `mistakes` list, so the two can differ. Mark colours are constants there because Pango markup cannot use `stylesheet.css`; keep them in step with the palette listed at the top of that file.
 - **Late replies**: `AssistantView` cancels its `Gio.Cancellable` on Cancel, when a history entry is opened, and on destroy. Check it after every `await` before touching widgets.
-- **Model list**: the selectable models are `defaultModels` in `prefs.js`. Opening preferences resets any saved model not in that list to `gemini-3.5-flash-lite`. That default is repeated in `prefs.js`, `grammarService.js` and the gschema, while `geminiProvider.js` falls back to `gemini-3.8-flash`.
-- **Adding a provider**: subclass `BaseAIProvider` and register it in `providerFactory.js`. `GrammarService` also needs work, since it always reads the `gemini-model` key, and `prefs.js` is hardwired to Gemini. Unregistered provider IDs silently fall back to the Gemini provider, but the API key is still looked up under the requested ID.
-- **`testConnection`** reports failure by returning `{ success: false, message }`, whereas `fixGrammar` throws.
-
-### Known gaps
-
-- `HistoryService` caches entries in memory per process. Clearing history from preferences does not invalidate the shell's cache, so the next correction can write the old entries back.
-- The `history-max-items` setting is not wired up; `HistoryService` always uses its constructor default of 100.
+- **Provider IDs** are used for the `active-provider` value, the `<id>-model` setting and the keyring attribute. `DEVELOPER_GUIDE.md` lists the steps for adding one.
+- **OpenRouter**: "Automatic" sends a chain of free models, because single ones are often rate-limited. Reasoning is turned off, since it takes replies from about 5 seconds to 40; models that require it are retried with it on.
+- **HTTP status**: use `message.status_code`. `get_status()` throws for codes Soup does not list, such as 429.
+- **History** is read from disk every time, because the preferences process can change the file too.
 
 ### GNOME 46 constraints
 
@@ -61,4 +63,4 @@ Views are plain classes exposing an `actor` property, not GObject subclasses.
 
 ## Existing docs
 
-`ubuntu-extension/DEVELOPER_GUIDE.md` maps UI elements to the code and CSS that control them, but parts are out of date; trust the code over it. Known errors: `AVAILABLE_MODELS` in `grammarService.js` does not exist, the prompt excerpt shows a three-column format, the multi-resolution icons are missing, and the `secret-tool` command uses an attribute that is never stored (the only one is `provider`). `ARCHITECTURE_AND_PRD.md` is the original design document, and its interface signatures and file paths differ from the implementation.
+`ubuntu-extension/DEVELOPER_GUIDE.md` maps UI elements to the code and CSS that control them. `ARCHITECTURE_AND_PRD.md` and `GEMINI_API_GUIDE.md` are original design documents; their interfaces, paths and prompt differ from the implementation.

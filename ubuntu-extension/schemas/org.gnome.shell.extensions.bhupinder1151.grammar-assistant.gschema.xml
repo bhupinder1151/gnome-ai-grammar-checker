@@ -4,13 +4,35 @@
     <key name="active-provider" type="s">
       <default>'gemini'</default>
       <summary>Active AI Provider</summary>
-      <description>The currently selected AI provider (e.g. gemini, openai, claude, deepseek).</description>
+      <description>The currently selected AI provider (gemini or openrouter).</description>
     </key>
 
     <key name="gemini-model" type="s">
       <default>'gemini-3.5-flash-lite'</default>
       <summary>Google Gemini Model</summary>
       <description>The Gemini model to use for grammar corrections (e.g. gemini-3.5-flash-lite, gemini-3.8-flash, gemini-3.7-flash, gemini-3.6-flash).</description>
+    </key>
+
+    <key name="openrouter-model" type="s">
+      <default>'automatic'</default>
+      <summary>OpenRouter Model</summary>
+      <description>An OpenRouter model ID, or 'automatic' to try several free models.</description>
+    </key>
+
+    <key name="writing-style" type="s">
+      <choices>
+        <choice value="workplace"/>
+        <choice value="original"/>
+      </choices>
+      <default>'workplace'</default>
+      <summary>Writing Style</summary>
+      <description>'workplace' for simple, semi-formal English, or 'original' to keep the writer's tone.</description>
+    </key>
+
+    <key name="explain-mistakes" type="b">
+      <default>true</default>
+      <summary>Explain Mistakes</summary>
+      <description>Show why each change was made, natural alternatives and a tip.</description>
     </key>
 
     <key name="shortcut-toggle" type="as">
@@ -20,6 +42,7 @@
     </key>
 
     <key name="history-max-items" type="i">
+      <range min="1" max="1000"/>
       <default>100</default>
       <summary>Maximum History Items</summary>
       <description>Maximum number of past grammar correction queries to retain locally.</description>

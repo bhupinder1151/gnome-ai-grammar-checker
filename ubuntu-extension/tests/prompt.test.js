@@ -1,0 +1,57 @@
+// Run: gjs -m tests/prompt.test.js
+import System from 'system';
+import { buildPrompt, parseReply } from '../lib/prompt.js';
+
+let failed = 0;
+function test(name, fn) {
+    try {
+        fn();
+        print(`ok   ${name}`);
+    } catch (e) {
+        failed++;
+        print(`FAIL ${name}: ${e.message}`);
+    }
+}
+function check(value, what) {
+    if (!value)
+        throw new Error(what);
+}
+
+const full = {
+    corrected: 'It works.',
+    mistakes: [{ original: 'It work', fixed: 'It works', why: 'Add -s.' }],
+    alternatives: ['It is working.', 'It works.', 'Works.', 'Fine.'],
+    tip: 'Add -s after he, she and it.',
+};
+test('reads a full reply', () => {
+    const { correctedText, notes } = parseReply(JSON.stringify(full));
+    check(correctedText === 'It works.', 'text');
+    check(notes.mistakes[0].why === 'Add -s.', 'why');
+    check(notes.alternatives.join() === 'It is working.,Works.', 'drops the repeated text, keeps two');
+});
+test('reads JSON inside a code block', () => {
+    check(parseReply(`Here it is:\n\`\`\`json\n${JSON.stringify(full)}\n\`\`\``).correctedText === 'It works.', 'text');
+});
+test('survives missing and wrong parts', () => {
+    const { notes } = parseReply('{"corrected":"Hi","mistakes":[null,"x",{"why":5}],"alternatives":"no"}');
+    check(notes.mistakes.length === 0 && notes.alternatives.length === 0 && notes.tip === '', JSON.stringify(notes));
+});
+test('unreadable replies give a clear error', () => {
+    for (const raw of ['', 'Sure!', '{"corrected":""}', '{"corrected":']) {
+        let message = '';
+        try {
+            parseReply(raw);
+        } catch (e) {
+            message = e.message;
+        }
+        check(message.includes('could not be read'), `${raw}: ${message}`);
+    }
+});
+test('prompt follows the settings', () => {
+    check(buildPrompt().includes('Semi-formal') && buildPrompt().includes('"mistakes"'), 'default');
+    const plain = buildPrompt({ style: 'original', explain: false });
+    check(plain.includes("writer's own tone") && !plain.includes('"mistakes"'), 'plain');
+});
+
+if (failed)
+    System.exit(1);

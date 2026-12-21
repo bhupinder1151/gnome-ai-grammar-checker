@@ -9,3 +9,6 @@ schemas/gschemas.compiled
 .DS_Store
 *.swp
 *~
+
+# Test logs and screenshots
+tests/output/

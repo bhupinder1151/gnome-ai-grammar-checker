@@ -104,6 +104,15 @@ export function escapeMarkup(text) {
         .replace(/>/g, '&gt;');
 }
 
+/** One explained mistake: the old and new words, then the reason below. */
+export function mistakeMarkup({ original, fixed, why }) {
+    const words = [
+        original && `<span ${REMOVED}>${escapeMarkup(original)}</span>`,
+        fixed && `<span ${ADDED}>${escapeMarkup(fixed)}</span>`,
+    ].filter(Boolean).join(' ');
+    return `${words}\n${escapeMarkup(why)}`;
+}
+
 export function toPangoMarkup(segments, showMarks) {
     return segments.map(segment => {
         if (segment.type === 'keep')
