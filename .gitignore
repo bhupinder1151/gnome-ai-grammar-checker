@@ -1,0 +1,10 @@
+# Personal scratch files
+temp.txt
+temporay-files/
+
+# Secrets
+.env
+.env.*
+*.key
+
+__pycache__/

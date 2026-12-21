@@ -1,0 +1,292 @@
+/* GNEX Grammar Assistant Extension Stylesheet */
+
+/* Top Panel Indicator Button: Compact padding to prevent wide pill shape on hover */
+#panel .grammar-indicator-button,
+.grammar-indicator-button {
+    padding-left: 5px;
+    padding-right: 5px;
+}
+
+.grammar-popup-container {
+    width: 480px;
+    padding: 12px;
+    spacing: 10px;
+}
+
+/* Header & Tabs */
+.grammar-header-box {
+    spacing: 8px;
+    padding-bottom: 6px;
+    border-bottom-width: 1px;
+    border-bottom-style: solid;
+    border-bottom-color: rgba(255, 255, 255, 0.12);
+}
+
+.grammar-tab-btn {
+    padding: 6px 14px;
+    border-radius: 6px;
+    font-weight: bold;
+    color: #deddda;
+    background-color: transparent;
+    transition-duration: 150ms;
+}
+
+.grammar-tab-btn:hover {
+    background-color: rgba(255, 255, 255, 0.08);
+}
+
+.grammar-tab-btn-active {
+    background-color: #3584e4;
+    color: #ffffff;
+}
+
+.grammar-header-action-btn {
+    padding: 6px 10px;
+    border-radius: 6px;
+}
+
+/* Assistant View: Input Box & Scrollable Text Entry */
+.grammar-input-box {
+    spacing: 8px;
+}
+
+.grammar-entry-scroll {
+    height: 100px;
+    background-color: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    border-radius: 8px;
+    padding: 6px 8px;
+    transition-duration: 150ms;
+}
+
+.grammar-entry-scroll:focus,
+.grammar-entry-focused {
+    border-color: #3584e4;
+    box-shadow: inset 0 0 0 1px #3584e4;
+}
+
+.grammar-text-entry {
+    background-color: transparent;
+    border: none;
+    box-shadow: none;
+    padding: 2px 4px;
+    color: #ffffff;
+    font-size: 13px;
+}
+
+.grammar-action-row {
+    spacing: 8px;
+    padding-top: 2px;
+    margin-bottom: 4px;
+}
+
+.grammar-submit-btn {
+    background-color: #3584e4;
+    color: #ffffff;
+    font-weight: bold;
+    border-radius: 6px;
+    padding: 6px 18px;
+    transition-duration: 150ms;
+}
+
+.grammar-submit-btn:hover {
+    background-color: #1c71d8;
+}
+
+.grammar-submit-btn:disabled {
+    background-color: rgba(255, 255, 255, 0.1);
+    color: rgba(255, 255, 255, 0.4);
+}
+
+.grammar-clear-btn {
+    padding: 6px 12px;
+    border-radius: 6px;
+    color: #deddda;
+}
+
+.grammar-clear-btn:hover {
+    background-color: rgba(255, 255, 255, 0.08);
+}
+
+/* Status / Error Labels */
+.grammar-status-info {
+    color: #99c1f1;
+    font-size: 12px;
+    font-style: italic;
+    padding-top: 4px;
+}
+
+.grammar-status-error {
+    color: #f66151;
+    font-size: 12px;
+    font-weight: bold;
+    padding-top: 4px;
+}
+
+/* Output Container - Generous spacing from input buttons */
+.grammar-output-container {
+    margin-top: 14px;
+    spacing: 10px;
+}
+
+/* 1. Dedicated Corrected Text Card (Collapsible) */
+.grammar-corrected-card {
+    background-color: rgba(53, 132, 228, 0.07);
+    border: 1px solid rgba(53, 132, 228, 0.32);
+    border-radius: 8px;
+    padding: 10px 12px;
+    spacing: 8px;
+}
+
+.grammar-corrected-header {
+    spacing: 8px;
+}
+
+.grammar-corrected-toggle-btn {
+    padding: 4px 6px;
+    border-radius: 4px;
+    font-weight: bold;
+    font-size: 11.5px;
+    color: #78aeed;
+    letter-spacing: 0.5px;
+    background-color: transparent;
+    transition-duration: 150ms;
+}
+
+.grammar-corrected-toggle-btn:hover {
+    background-color: rgba(255, 255, 255, 0.08);
+    color: #ffffff;
+}
+
+.grammar-copy-btn {
+    padding: 4px 14px;
+    border-radius: 6px;
+    background-color: #26a269;
+    color: #ffffff;
+    font-weight: bold;
+    font-size: 11.5px;
+    transition-duration: 150ms;
+}
+
+.grammar-copy-btn:hover {
+    background-color: #2ec27e;
+}
+
+.grammar-corrected-scroll {
+    max-height: 180px;
+    padding-right: 4px;
+}
+
+.grammar-result-text {
+    font-size: 13.5px;
+    line-height: 1.45;
+    color: #ffffff;
+    padding-top: 2px;
+}
+
+/* 2. Collapsible Changes Section (Scrollable on overflow) */
+.grammar-expander-btn {
+    background-color: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 6px;
+    padding: 6px 12px;
+    font-size: 12px;
+    font-weight: bold;
+    color: #c0bfbc;
+    transition-duration: 150ms;
+}
+
+.grammar-expander-btn:hover {
+    background-color: rgba(255, 255, 255, 0.1);
+    color: #ffffff;
+}
+
+.grammar-changes-scroll {
+    max-height: 180px;
+    padding-right: 4px;
+}
+
+.grammar-changes-panel {
+    background-color: rgba(0, 0, 0, 0.28);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 6px;
+    padding: 8px 10px;
+    spacing: 6px;
+}
+
+.grammar-change-row {
+    spacing: 6px;
+    padding: 5px 8px;
+    border-radius: 4px;
+    background-color: rgba(255, 255, 255, 0.03);
+}
+
+.grammar-change-orig {
+    font-size: 12px;
+    color: #f66151;
+}
+
+.grammar-change-arrow {
+    font-size: 12px;
+    color: #78aeed;
+    font-weight: bold;
+}
+
+.grammar-change-corr {
+    font-size: 12px;
+    color: #57e389;
+    font-weight: 500;
+}
+
+.grammar-no-errors-label {
+    font-size: 12px;
+    color: #57e389;
+    padding: 4px;
+}
+
+/* History View */
+.grammar-history-scroll {
+    max-height: 420px;
+    padding-right: 4px;
+}
+
+.grammar-history-list {
+    spacing: 8px;
+}
+
+.grammar-history-item {
+    background-color: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 6px;
+    padding: 8px 10px;
+    spacing: 6px;
+}
+
+.grammar-history-item:hover {
+    background-color: rgba(255, 255, 255, 0.08);
+}
+
+.grammar-history-timestamp {
+    font-size: 11px;
+    color: #868686;
+}
+
+.grammar-history-original {
+    font-size: 12px;
+    color: #9a9996;
+}
+
+.grammar-history-corrected {
+    font-size: 12.5px;
+    color: #f6f5f4;
+    font-weight: 500;
+}
+
+.grammar-icon-btn {
+    padding: 4px 6px;
+    border-radius: 4px;
+}
+
+.grammar-icon-btn:hover {
+    background-color: rgba(255, 255, 255, 0.12);
+}

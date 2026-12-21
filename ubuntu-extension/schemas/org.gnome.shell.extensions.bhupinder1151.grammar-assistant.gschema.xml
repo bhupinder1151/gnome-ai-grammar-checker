@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist gettext-domain="gnex-grammar-assistant@bhupinder1151.github.io">
+  <schema id="org.gnome.shell.extensions.bhupinder1151.grammar-assistant" path="/org/gnome/shell/extensions/bhupinder1151/grammar-assistant/">
+    <key name="active-provider" type="s">
+      <default>'gemini'</default>
+      <summary>Active AI Provider</summary>
+      <description>The currently selected AI provider (e.g. gemini, openai, claude, deepseek).</description>
+    </key>
+
+    <key name="gemini-model" type="s">
+      <default>'gemini-3.5-flash-lite'</default>
+      <summary>Google Gemini Model</summary>
+      <description>The Gemini model to use for grammar corrections (e.g. gemini-3.5-flash-lite, gemini-3.8-flash, gemini-3.7-flash, gemini-3.6-flash).</description>
+    </key>
+
+    <key name="shortcut-toggle" type="as">
+      <default>['&lt;Super&gt;&lt;Alt&gt;g']</default>
+      <summary>Toggle Extension Shortcut</summary>
+      <description>Global keyboard shortcut to open or close the GNEX Grammar Assistant chat popup.</description>
+    </key>
+
+    <key name="history-max-items" type="i">
+      <default>100</default>
+      <summary>Maximum History Items</summary>
+      <description>Maximum number of past grammar correction queries to retain locally.</description>
+    </key>
+  </schema>
+</schemalist>
