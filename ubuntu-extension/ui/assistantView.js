@@ -16,6 +16,7 @@ export class AssistantView {
         this._onEntryAdded = onEntryAdded;
         this._result = null; // { entry, correctedText, segments, count }
         this._wrapped = []; // labels in the notes whose height is set by _queueFit
+        this._draft = ''; // unsent text that was on the sheet when a history entry was opened
         this._showMarks = true;
         this._cancellable = null; // set while a request is running
         this._copiedBtn = null;
@@ -270,10 +271,11 @@ export class AssistantView {
 
     /** What is on the sheet, for restore(). */
     get state() {
-        return { text: this._entry.get_text(), entry: this._result?.entry ?? null };
+        return { text: this._entry.get_text(), entry: this._result?.entry ?? null, draft: this._draft };
     }
 
-    restore({ text, entry }) {
+    restore({ text, entry, draft }) {
+        this._draft = draft;
         this._entry.set_text(text);
         if (entry)
             this._showResult(entry);
@@ -287,6 +289,8 @@ export class AssistantView {
     /** Opens a saved correction on the sheet. */
     showEntry(entry) {
         this._cancelRequest();
+        if (!this._result && this._entry.get_text().trim())
+            this._draft = this._entry.get_text();
         this._entry.set_text(entry.originalText);
         this._showResult(entry);
     }
@@ -384,7 +388,8 @@ export class AssistantView {
             this._cancelRequest(); // keeps the typed text
         } else {
             this._result = null;
-            this._entry.set_text('');
+            this._entry.set_text(this._draft);
+            this._draft = '';
             this._sheet.get_vadjustment().value = 0;
         }
         this._update();
