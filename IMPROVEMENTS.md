@@ -22,3 +22,5 @@ Changes made on the `auto-improve` branch, newest last. Decisions made without a
 - 03:31 **Choice**: removed GNOME 45 from the supported versions. The popup uses functions that GNOME 45 does not have, and it was never tested there. Ubuntu 24.04 (GNOME 46) is not affected.
 - 03:31 The extension's description now says that text is sent to the chosen AI service and that Copy uses the clipboard.
 - 03:31 `tests/app.sh` keeps the display cookie in a private folder, so other users of the computer cannot read it.
+- 03:32 Security: requests no longer follow redirects, which would have sent your API key and text to another address. Added direct tests for the networking code.
+- 03:32 When the AI service itself is down, the message now says so instead of "HTTP 503".

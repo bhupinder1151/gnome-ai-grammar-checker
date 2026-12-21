@@ -19,7 +19,7 @@ Run from `ubuntu-extension/`. There is no package manager or linter. End-to-end 
 ./tests/run.sh                  # all tests; logs and screenshots in tests/output
 ./tests/run.sh Popup.test_cancel   # one group or one test
 OPENROUTER_API_KEY=... ./tests/run.sh Live   # ask a real free model
-gjs -m tests/markup.test.js     # pure JS tests, no Docker (also prompt.test.js)
+gjs -m tests/markup.test.js     # JS tests without Docker (also prompt and http)
 ./tests/app.sh                  # open the extension in a window (needs X11)
 
 ./pack.sh      # build <UUID>.shell-extension.zip for extensions.gnome.org

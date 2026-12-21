@@ -8,9 +8,11 @@ const TIMEOUT_SECONDS = 60;
  * Sends a request and reads the JSON reply.
  * @returns {Promise<{status: number, body: object|null}>} body is null if it is not JSON.
  */
-export function requestJson(session, method, url, { headers = {}, payload = null, cancellable = null } = {}) {
+export function requestJson(session, method, url, { headers = {}, payload = null, cancellable = null, timeoutSeconds = TIMEOUT_SECONDS } = {}) {
     return new Promise((resolve, reject) => {
         const message = Soup.Message.new(method, url);
+        // A redirect would send the API key and the text to another address.
+        message.add_flags(Soup.MessageFlags.NO_REDIRECT);
         for (const [name, value] of Object.entries(headers))
             message.request_headers.append(name, value);
         if (payload)
@@ -21,7 +23,7 @@ export function requestJson(session, method, url, { headers = {}, payload = null
         const inner = new Gio.Cancellable();
         const cancelId = cancellable?.connect(() => inner.cancel());
         let timedOut = false;
-        let timeoutId = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, TIMEOUT_SECONDS, () => {
+        let timeoutId = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, timeoutSeconds, () => {
             timeoutId = null;
             timedOut = true;
             inner.cancel();

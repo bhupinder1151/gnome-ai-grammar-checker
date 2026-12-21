@@ -315,6 +315,7 @@ class Errors(Base):
             ((429, {'error': {'code': 429, 'message': 'x'}}), 'busy or your limit is used up'),
             ((200, {'error': {'code': 502, 'message': 'Provider down'}}), 'Provider down'),
             ((200, {'choices': [{'message': {'content': 'Sure!'}}]}), 'could not be read'),
+            ((503, {}), 'OpenRouter is having problems. Try again later.'),
             ((403, {'error': {'code': 403, 'message': 'Your input was flagged'}}), 'Your input was flagged'),
         ]:
             FakeAI.script = [answer]

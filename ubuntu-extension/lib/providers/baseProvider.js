@@ -53,6 +53,8 @@ export class BaseAIProvider {
         case 429:
             return new Error(`${this.name} is busy or your limit is used up. Wait a moment, or choose another model in Settings.`);
         default:
+            if (status >= 500)
+                return new Error(`${this.name} is having problems. Try again later. (${detail})`);
             return new Error(`${this.name} error: ${detail}`);
         }
     }
