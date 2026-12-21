@@ -131,7 +131,7 @@ export default class GrammarAssistantExtension extends Extension {
         this._historyView = new HistoryView(this._grammarService.historyService, entry => {
             this._assistantView.showEntry(entry);
             this._switchTab('assistant');
-        });
+        }, () => this._tabButtons.history.grab_key_focus());
         mainContainer.add_child(this._historyView.actor);
 
         const menuItem = new PopupMenu.PopupBaseMenuItem({

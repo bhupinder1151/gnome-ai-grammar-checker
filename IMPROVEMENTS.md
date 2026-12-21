@@ -18,3 +18,7 @@ Changes made on the `auto-improve` branch, newest last. Decisions made without a
 - 03:29 The sheet's focus outline works, a double-click no longer clears the history, and history entries that cannot be shown are kept in a copy.
 - 03:29 Large histories load 50 entries at a time, and the list is only built when you open it. The longest possible pause while comparing texts is about four times shorter.
 - 03:29 Marks are now precise in Japanese, Chinese and Thai, also when mixed with English words.
+- 03:31 Keyboard use: buttons scroll into view when focused, and deleting a history entry moves on to the next one.
+- 03:31 **Choice**: removed GNOME 45 from the supported versions. The popup uses functions that GNOME 45 does not have, and it was never tested there. Ubuntu 24.04 (GNOME 46) is not affected.
+- 03:31 The extension's description now says that text is sent to the chosen AI service and that Copy uses the clipboard.
+- 03:31 `tests/app.sh` keeps the display cookie in a private folder, so other users of the computer cannot read it.

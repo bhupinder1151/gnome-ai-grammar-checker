@@ -2,15 +2,23 @@ import St from 'gi://St';
 import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
 import Pango from 'gi://Pango';
+import { ensureActorVisibleInScrollView } from 'resource:///org/gnome/shell/misc/animationUtils.js';
 
 const DOUBLE_CLICK_MS = 400;
 const PAGE_SIZE = 50;
 
 /** Saved corrections, newest first, grouped by day. */
 export class HistoryView {
-    constructor(historyService, onOpen) {
+    /**
+     * @param {HistoryService} historyService
+     * @param {(entry: object) => void} onOpen
+     * @param {() => void} onFocusLost - called when the last focusable entry is gone
+     */
+    constructor(historyService, onOpen, onFocusLost) {
         this._historyService = historyService;
         this._onOpen = onOpen;
+        this._onFocusLost = onFocusLost;
+        this._rows = [];
         this._entries = [];
         this._shown = 0; // how many of them are in the list
         this._copiedBtn = null;
@@ -66,8 +74,14 @@ export class HistoryView {
         if (this._destroyed)
             return;
 
+        const focus = global.stage.key_focus;
+        const hadFocus = focus !== null && this.actor.contains(focus);
+        const focusedRow = hadFocus ? this._rows.findIndex(row => row.contains(focus)) : -1;
+        const focusedColumn = this._rows[focusedRow]?.get_children().indexOf(focus);
+
         this._resetCopyLabel();
         this._resetClearAll();
+        this._rows = [];
         this._list.destroy_all_children();
         this._clearAllBtn.visible = entries.length > 0;
         this._countLabel.set_text(entries.length === 0
@@ -80,6 +94,12 @@ export class HistoryView {
         const count = Math.max(PAGE_SIZE, this._shown);
         this._shown = 0;
         this._showMore(count);
+
+        // The focused button is gone, so move on to the entry that took its place.
+        if (hadFocus && entries.length === 0)
+            this._onFocusLost();
+        else if (focusedRow >= 0)
+            this._rows[Math.min(focusedRow, this._rows.length - 1)].get_child_at_index(focusedColumn).grab_key_focus();
     }
 
     // Building many rows at once would freeze the desktop for a moment.
@@ -90,7 +110,9 @@ export class HistoryView {
                 this._list.add_child(new St.Label({ text: day, style_class: 'gnex-history-day' }));
                 this._lastDay = day;
             }
-            this._list.add_child(this._createRow(entry));
+            const row = this._createRow(entry);
+            this._list.add_child(row);
+            this._rows.push(row);
         }
         this._shown = Math.min(this._shown + count, this._entries.length);
         this._moreBtn.visible = this._shown < this._entries.length;
@@ -138,6 +160,9 @@ export class HistoryView {
         });
         deleteBtn.connect('clicked', () => this._change(() => this._historyService.deleteEntry(entry.id)));
         row.add_child(deleteBtn);
+
+        for (const button of row.get_children())
+            button.connect('key-focus-in', () => ensureActorVisibleInScrollView(this._scrollView, button));
 
         return row;
     }

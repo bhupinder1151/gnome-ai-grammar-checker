@@ -3,6 +3,7 @@ import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Pango from 'gi://Pango';
+import { ensureActorVisibleInScrollView } from 'resource:///org/gnome/shell/misc/animationUtils.js';
 
 import { diffTexts, countChanges, toPangoMarkup, mistakeMarkup, escapeMarkup } from '../lib/markup.js';
 
@@ -358,6 +359,7 @@ export class AssistantView {
                     y_align: Clutter.ActorAlign.START,
                 });
                 copyBtn.connect('clicked', () => this._copy(copyBtn, alternative));
+                copyBtn.connect('key-focus-in', () => ensureActorVisibleInScrollView(this._sheet, copyBtn));
                 row.add_child(copyBtn);
                 this._notes.add_child(row);
             }

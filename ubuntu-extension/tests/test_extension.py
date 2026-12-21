@@ -208,6 +208,14 @@ class Robustness(Base):
         shell.disable()
         time.sleep(0.8)
 
+    def test_focused_copy_button_scrolls_into_view(self):
+        many = [{'original': f'a{i}', 'fixed': f'b{i}', 'why': 'Because.'} for i in range(15)]
+        FakeAI.script = [(200, {'candidates': [{'content': {'parts': [{'text': json.dumps({**REPLY, 'mistakes': many})}]}}]})]
+        self.correct()
+        self.view('(v._notes.get_children().find(c => c.style_class === "gnex-alternative").get_last_child().grab_key_focus(), 0)')
+        time.sleep(0.4)
+        self.assertGreater(self.view('v._sheet.get_vadjustment().value'), 100)
+
     def test_unusual_texts(self):
         for text in ('👩‍👩‍👧 emoji 🎉 &amp; <b>', 'مرحبا بالعالم، كيف حالك؟', 'मैं घर जाता हूँ।', '你好世界。', 'a\u0001b \ufffe c', 'x' * 3000):
             FakeAI.script = [(200, {'candidates': [{'content': {'parts': [{'text': json.dumps(
@@ -362,6 +370,30 @@ class History(Base):
         shell.js('T.ext._historyView._moreBtn.emit("clicked", 0); 0')
         self.assertEqual(shell.js(rows), 100)
         shell.screenshot('large-history')
+
+    def test_keyboard_use(self):
+        os.makedirs(os.path.dirname(HISTORY), exist_ok=True)
+        with open(HISTORY, 'w') as f:
+            json.dump([{'id': str(i), 'timestamp': 1700000000, 'originalText': f'text {i}', 'correctedText': f'Text {i}.'}
+                       for i in range(30)], f)
+        self.open()
+        shell.js('T.ext._switchTab("history"); 0')
+        time.sleep(0.4)
+        shell.js('T.rows = () => T.ext._historyView._list.get_children().filter(c => c.style_class === "gnex-history-row"); 0')
+        # Focus scrolls into view.
+        shell.js('T.rows()[25].get_last_child().grab_key_focus(); 0')
+        time.sleep(0.4)
+        self.assertGreater(shell.js('T.ext._historyView._scrollView.get_vadjustment().value'), 200)
+        # Deleting moves focus to the next entry.
+        shell.js('T.rows()[25].get_last_child().emit("clicked", 0); 0')
+        time.sleep(0.4)
+        self.assertEqual(len(self.history()), 29)
+        self.assertEqual(shell.js('T.rows().findIndex(r => r.get_last_child() === global.stage.key_focus)'), 25)
+        # Deleting the only entry leaves focus in the popup.
+        shell.js_async('T.ext._grammarService.historyService._change(e => e.slice(0, 1)).then(() => T.ext._historyView.refresh())')
+        shell.js('T.rows()[0].get_last_child().grab_key_focus(); T.rows()[0].get_last_child().emit("clicked", 0); 0')
+        time.sleep(0.4)
+        self.assertTrue(shell.js('global.stage.key_focus === T.ext._tabButtons.history'))
 
     def test_hidden_list_is_not_rebuilt(self):
         self.correct()
