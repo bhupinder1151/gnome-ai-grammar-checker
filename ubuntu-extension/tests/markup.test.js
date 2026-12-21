@@ -61,6 +61,12 @@ test('segments rebuild random texts', () => {
 test('does not split words with vowel signs', () => {
     equal(diffTexts('मैं घर जाता है', 'मैं घर जाता हूँ')[1], { type: 'change', removed: 'है', added: 'हूँ' });
 });
+test('marks single characters in scripts without spaces', () => {
+    const changes = (a, b) => diffTexts(a, b).filter(s => s.type === 'change').map(s => [s.removed, s.added]);
+    equal(changes('iPhoneを買いましたです', 'iPhoneを買いました'), [['です', '']]);
+    equal(changes('3時に行くます', '3時に行きます'), [['く', 'き']]);
+    equal(changes('ฉันไปโรงเรียนทุกวน', 'ฉันไปโรงเรียนทุกวัน'), [['ว', 'วั']]);
+});
 test('marks a few changes in a very long text', () => {
     const words = Array.from({ length: 4000 }, (_, i) => `word${i}`);
     const changed = words.map((word, i) => i % 200 === 5 ? 'new' : word);

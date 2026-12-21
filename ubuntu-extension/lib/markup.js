@@ -9,10 +9,13 @@ const ADDED = 'foreground="#1a2354" weight="bold"';
 
 // Comparison runs inside the compositor, so its work is capped. This is the number
 // of removed and added words; the length of the text hardly matters.
-const MAX_EDITS = 2000;
+const MAX_EDITS = 1000;
 
 // Scripts written without spaces are compared per character, others per word.
-const TOKEN = /\s+|[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]|[\p{L}\p{N}\p{M}_]+(?:['’-][\p{L}\p{N}\p{M}_]+)*|[^\s]/gu;
+const SPACELESS = ['Han', 'Hiragana', 'Katakana', 'Thai', 'Lao', 'Khmer', 'Myanmar']
+    .map(script => `\\p{Script=${script}}`).join('');
+const LETTER = `(?:(?![${SPACELESS}])[\\p{L}\\p{N}\\p{M}_])`;
+const TOKEN = new RegExp(`\\s+|[${SPACELESS}]\\p{M}*|${LETTER}+(?:['’-]${LETTER}+)*|[^\\s]`, 'gu');
 
 const tokenize = text => text.match(TOKEN) ?? [];
 
