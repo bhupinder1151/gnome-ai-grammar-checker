@@ -11,7 +11,7 @@ A native GNOME Shell 46 extension for Ubuntu 24.04 LTS that provides quick, AI-p
 - ⌨️ **Configurable Shortcut**: Change the global shortcut anytime in Preferences (e.g. `<Super><Alt>g`, `<Super>g`, `<Control><Alt>g`).
 - 🔒 **Encrypted Keyring Storage**: API keys are securely encrypted using **GNOME Keyring** (`libsecret`) and never saved in plaintext.
 - 📋 **One-Click Copy**: Extracted clean corrected text ready to paste with an instant "Copy" button.
-- 📊 **Change Summary**: Generates a side-by-side Markdown change table showing exactly what was improved.
+- 📊 **Proofreader's Marks**: The correction replaces your text on the same sheet, with old words struck through and new words beside them. Hide the marks for a clean view.
 - 🗄️ **Local & Private History**: Past queries and corrections are stored locally in `~/.local/share/grammar-assistant/history.json`.
 - 🔌 **Extensible Multi-Provider Core**: Modular architecture ready for OpenAI, Claude, DeepSeek, and local Ollama integrations.
 
@@ -41,9 +41,9 @@ cd ubuntu-extension
 
 1. Click the text editor icon in the top right panel (or press `Super+Alt+G`).
 2. Type or paste your unpolished text into the prompt field.
-3. Press **`Ctrl+Enter`** or click **`Fix Grammar`**.
-4. Review the corrected text and click **`Copy`** to paste it anywhere.
-5. Click the **History** tab anytime to review past corrections or re-copy them. 
+3. Press **`Ctrl+Enter`** or click **`Correct`**.
+4. Review the marked changes and click **`Copy`** to copy the clean text, or **`Edit`** to go back to what you typed.
+5. Click the **History** tab anytime to re-copy a past correction, or click one to see it with its marks.
 ---
 
 ## Documentation & Customization

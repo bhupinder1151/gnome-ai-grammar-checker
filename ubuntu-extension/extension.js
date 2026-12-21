@@ -81,42 +81,31 @@ export default class GrammarAssistantExtension extends Extension {
     }
 
     _buildMenu() {
+        // Colours the whole popup, not only the content inside it.
+        this._indicator.menu.box.add_style_class_name('gnex-popup');
+
         const menuSection = new PopupMenu.PopupMenuSection();
         const mainContainer = new St.BoxLayout({
             vertical: true,
-            style_class: 'grammar-popup-container',
+            style_class: 'gnex-container',
             x_expand: true,
         });
 
-        // --- Header with View Switcher ---
-        const headerBox = new St.BoxLayout({
-            style_class: 'grammar-header-box',
-            x_expand: true,
-        });
+        // --- Header: tabs and settings ---
+        const header = new St.BoxLayout({ style_class: 'gnex-header', x_expand: true });
 
-        this._assistantTabBtn = new St.Button({
-            label: 'Assistant',
-            style_class: 'grammar-tab-btn grammar-tab-btn-active',
-            can_focus: true,
-        });
-        this._assistantTabBtn.connect('clicked', () => this._switchTab('assistant'));
-        headerBox.add_child(this._assistantTabBtn);
+        this._tabButtons = {};
+        for (const [tab, label] of [['assistant', 'Write'], ['history', 'History']]) {
+            const btn = new St.Button({ label, style_class: 'gnex-tab', can_focus: true });
+            btn.connect('clicked', () => this._switchTab(tab));
+            header.add_child(btn);
+            this._tabButtons[tab] = btn;
+        }
 
-        this._historyTabBtn = new St.Button({
-            label: 'History',
-            style_class: 'grammar-tab-btn',
-            can_focus: true,
-        });
-        this._historyTabBtn.connect('clicked', () => this._switchTab('history'));
-        headerBox.add_child(this._historyTabBtn);
-
-        // Settings gear button
         const settingsBtn = new St.Button({
-            child: new St.Icon({
-                icon_name: 'emblem-system-symbolic',
-                icon_size: 14,
-            }),
-            style_class: 'grammar-header-action-btn grammar-icon-btn',
+            child: new St.Icon({ icon_name: 'emblem-system-symbolic', icon_size: 16 }),
+            style_class: 'gnex-icon-btn',
+            accessible_name: 'Settings',
             can_focus: true,
             x_expand: true,
             x_align: Clutter.ActorAlign.END,
@@ -125,58 +114,47 @@ export default class GrammarAssistantExtension extends Extension {
             this._indicator.menu.close();
             this.openPreferences();
         });
-        headerBox.add_child(settingsBtn);
+        header.add_child(settingsBtn);
+        mainContainer.add_child(header);
 
-        mainContainer.add_child(headerBox);
+        // --- Views ---
+        this._assistantView = new AssistantView(this._grammarService, () => this._historyView?.refresh());
+        mainContainer.add_child(this._assistantView.actor);
 
-        // --- View Stack ---
-        this._viewsContainer = new St.BoxLayout({
-            vertical: true,
-            x_expand: true,
-            y_expand: true,
+        this._historyView = new HistoryView(this._grammarService.historyService, entry => {
+            this._assistantView.showEntry(entry);
+            this._switchTab('assistant');
         });
-
-        // Assistant View
-        this._assistantView = new AssistantView(this._grammarService, () => {
-            if (this._historyView) {
-                this._historyView.refresh();
-            }
-        });
-        this._viewsContainer.add_child(this._assistantView.actor);
-
-        // History View
-        this._historyView = new HistoryView(this._grammarService.historyService);
-        this._historyView.actor.visible = false;
-        this._viewsContainer.add_child(this._historyView.actor);
-
-        mainContainer.add_child(this._viewsContainer);
+        mainContainer.add_child(this._historyView.actor);
 
         const menuItem = new PopupMenu.PopupBaseMenuItem({
             reactive: false,
             can_focus: false,
+            style_class: 'gnex-menu-item',
         });
+        menuItem.setOrnament(PopupMenu.Ornament.HIDDEN);
         menuItem.add_child(mainContainer);
         menuSection.addMenuItem(menuItem);
 
         this._indicator.menu.addMenuItem(menuSection);
-        this._currentTab = 'assistant';
+        this._switchTab('assistant');
     }
 
     _switchTab(tab) {
         this._currentTab = tab;
-        if (tab === 'assistant') {
-            this._assistantTabBtn.set_style_class_name('grammar-tab-btn grammar-tab-btn-active');
-            this._historyTabBtn.set_style_class_name('grammar-tab-btn');
-            this._assistantView.actor.visible = true;
-            this._historyView.actor.visible = false;
-            this._assistantView.focusInput();
-        } else {
-            this._assistantTabBtn.set_style_class_name('grammar-tab-btn');
-            this._historyTabBtn.set_style_class_name('grammar-tab-btn grammar-tab-btn-active');
-            this._assistantView.actor.visible = false;
-            this._historyView.actor.visible = true;
-            this._historyView.refresh();
+        for (const [name, btn] of Object.entries(this._tabButtons)) {
+            if (name === tab)
+                btn.add_style_class_name('gnex-tab-active');
+            else
+                btn.remove_style_class_name('gnex-tab-active');
         }
+
+        this._assistantView.actor.visible = tab === 'assistant';
+        this._historyView.actor.visible = tab === 'history';
+        if (tab === 'history')
+            this._historyView.refresh();
+        else if (this._indicator.menu.isOpen)
+            this._assistantView.focusInput();
     }
 
     _toggleMenu() {
@@ -201,12 +179,17 @@ export default class GrammarAssistantExtension extends Extension {
             this._assistantView = null;
         }
 
+        if (this._historyView) {
+            this._historyView.destroy();
+            this._historyView = null;
+        }
+
         if (this._indicator) {
             this._indicator.destroy();
             this._indicator = null;
         }
 
-        this._historyView = null;
+        this._tabButtons = null;
         this._grammarService = null;
         this._settings = null;
     }

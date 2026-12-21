@@ -1,518 +1,350 @@
 import St from 'gi://St';
 import Clutter from 'gi://Clutter';
+import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Pango from 'gi://Pango';
 
+import { diffTexts, countChanges, toPangoMarkup, escapeMarkup } from '../lib/markup.js';
+
+/**
+ * One sheet of paper with two states: writing (the entry) and result (the
+ * corrected text with proofreader's marks, in the same place).
+ */
 export class AssistantView {
     constructor(grammarService, onEntryAdded = null) {
         this._grammarService = grammarService;
         this._onEntryAdded = onEntryAdded;
-        this._lastCorrectedText = '';
-        this._lastChangesInfo = null;
-        this._isLoading = false;
+        this._result = null; // { correctedText, segments, count }
+        this._showMarks = true;
+        this._cancellable = null; // set while a request is running
         this._resetCopyTimeoutId = null;
+        this._fitIdleId = null;
 
-        // Clean container without nested scroll conflicts
         this.actor = new St.BoxLayout({
             vertical: true,
-            style_class: 'grammar-input-box',
+            style_class: 'gnex-view',
             x_expand: true,
-            y_expand: true,
         });
 
-        this._buildUI();
+        this._buildSheet();
+        this._buildStatus();
+        this._buildActions();
+        this._update();
+        this._showHint();
     }
 
-    _buildUI() {
-        // --- Input Section (Scrollable on overflow) ---
-        this._entryScroll = new St.ScrollView({
-            style_class: 'grammar-entry-scroll',
+    _buildSheet() {
+        this._sheet = new St.ScrollView({
+            style_class: 'gnex-sheet',
             x_expand: true,
+            reactive: true,
         });
-        this._entryScroll.set_policy(St.PolicyType.NEVER, St.PolicyType.AUTOMATIC);
-        this._entryScroll.set_overlay_scrollbars(false);
+        this._sheet.set_policy(St.PolicyType.NEVER, St.PolicyType.AUTOMATIC);
+        this._sheet.set_overlay_scrollbars(false);
 
-        const entryBox = new St.BoxLayout({
-            vertical: true,
-            x_expand: true,
-            y_align: Clutter.ActorAlign.START,
-        });
+        // St.ScrollView needs a scrollable child, so the entry and result sit in a box.
+        this._page = new St.BoxLayout({ vertical: true, x_expand: true });
+        this._page.connect('notify::width', () => this._queueFit());
 
         this._entry = new St.Entry({
-            hint_text: 'Paste or type text to check and fix (Ctrl+Enter to submit)...',
-            style_class: 'grammar-text-entry',
+            hint_text: 'Type or paste your text',
+            style_class: 'gnex-entry',
             can_focus: true,
             x_expand: true,
             y_align: Clutter.ActorAlign.START,
         });
+        const text = this._entry.get_clutter_text();
+        text.set_single_line_mode(false);
+        text.set_line_wrap(true);
+        text.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR);
+        text.set_activatable(false);
+        text.set_y_align(Clutter.ActorAlign.START);
 
-        const clutterText = this._entry.get_clutter_text();
-        clutterText.set_single_line_mode(false);
-        clutterText.set_line_wrap(true);
-        clutterText.set_activatable(false);
-        clutterText.set_y_align(Clutter.ActorAlign.START);
-
-        clutterText.connect('key-press-event', (actor, event) => {
+        text.connect('key-press-event', (actor, event) => {
             const symbol = event.get_key_symbol();
-            const state = event.get_state();
-            const isControl = (state & Clutter.ModifierType.CONTROL_MASK) !== 0;
-
+            const isControl = (event.get_state() & Clutter.ModifierType.CONTROL_MASK) !== 0;
             if (isControl && (symbol === Clutter.KEY_Return || symbol === Clutter.KEY_KP_Enter)) {
-                this._onSubmit().catch(err => console.error('[GrammarAssistant] _onSubmit error:', err));
+                this._submit();
                 return Clutter.EVENT_STOP;
             }
             return Clutter.EVENT_PROPAGATE;
         });
-
-        // Dynamic height calculation so St.ScrollView detects wrapped text and activates vertical scrollbar
-        const updateEntryHeight = () => {
-            const width = this._entry.width > 20 ? this._entry.width : 440;
-            const [, natH] = clutterText.get_preferred_height(width);
-            const targetH = Math.max(85, natH + 10);
-            this._entry.set_height(targetH);
-            entryBox.set_height(targetH);
-        };
-
-        clutterText.connect('text-changed', () => {
-            const length = clutterText.get_text().length;
-            this._charCountLabel.set_text(length > 0 ? `${length} chars` : '');
-            updateEntryHeight();
+        text.connect('text-changed', () => {
+            this._queueFit();
+            if (!this._result && !this._cancellable)
+                this._showHint();
         });
-
-        this._entry.connect('notify::width', () => updateEntryHeight());
-
-        // Keep scrollview viewport tracking cursor position when typing
-        clutterText.connect('cursor-changed', () => {
-            try {
-                const vadj = this._entryScroll.get_vadjustment();
-                if (!vadj) return;
-                const rect = clutterText.get_cursor_rect();
-                if (!rect) return;
-                const cursorY = typeof rect.get_y === 'function' ? rect.get_y() : (rect.origin ? rect.origin.y : 0);
-                const lineHeight = typeof rect.get_height === 'function' ? rect.get_height() : (rect.size ? rect.size.height : 18);
-                const currentVal = vadj.get_value();
-                const pageSize = vadj.get_page_size();
-                if (cursorY + lineHeight > currentVal + pageSize) {
-                    vadj.set_value(cursorY + lineHeight - pageSize + 8);
-                } else if (cursorY < currentVal) {
-                    vadj.set_value(Math.max(0, cursorY - 4));
-                }
-            } catch (e) {
-                // Ignore cursor scroll errors gracefully
-            }
+        text.connect('cursor-changed', () => this._scrollToCursor());
+        text.connect('notify::has-focus', () => {
+            if (text.has_focus)
+                this._sheet.add_style_class_name('gnex-sheet-focused');
+            else
+                this._sheet.remove_style_class_name('gnex-sheet-focused');
         });
-
-        // Sync focus styling to container
-        clutterText.connect('notify::has-focus', () => {
-            if (clutterText.has_focus) {
-                this._entryScroll.add_style_pseudo_class('focus');
-                this._entryScroll.add_style_class_name('grammar-entry-focused');
-            } else {
-                this._entryScroll.remove_style_pseudo_class('focus');
-                this._entryScroll.remove_style_class_name('grammar-entry-focused');
-            }
-        });
-
-        // Forward clicks anywhere in the scroll view container to the text entry
-        this._entryScroll.connect('button-press-event', () => {
-            this._entry.grab_key_focus();
+        this._sheet.connect('button-press-event', () => {
+            if (!this._result)
+                this._entry.grab_key_focus();
             return Clutter.EVENT_PROPAGATE;
         });
 
-        entryBox.add_child(this._entry);
-        this._entryScroll.set_child(entryBox);
-        this.actor.add_child(this._entryScroll);
-
-        // --- Action Row ---
-        const actionRow = new St.BoxLayout({
-            style_class: 'grammar-action-row',
+        this._resultLabel = new St.Label({
+            style_class: 'gnex-result',
             x_expand: true,
-        });
-
-        this._submitBtn = new St.Button({
-            label: 'Fix Grammar',
-            style_class: 'grammar-submit-btn',
-            can_focus: true,
-        });
-        this._submitBtn.connect('clicked', () => {
-            this._onSubmit().catch(err => console.error('[GrammarAssistant] _onSubmit error:', err));
-        });
-        actionRow.add_child(this._submitBtn);
-
-        this._clearBtn = new St.Button({
-            label: 'Clear',
-            style_class: 'grammar-clear-btn',
-            can_focus: true,
-        });
-        this._clearBtn.connect('clicked', () => this._onClear());
-        actionRow.add_child(this._clearBtn);
-
-        this._charCountLabel = new St.Label({
-            text: '',
-            style_class: 'grammar-status-info',
-            y_align: Clutter.ActorAlign.CENTER,
-            x_expand: true,
-            x_align: Clutter.ActorAlign.END,
-        });
-        actionRow.add_child(this._charCountLabel);
-
-        this.actor.add_child(actionRow);
-
-        // --- Status / Error Label ---
-        this._statusLabel = new St.Label({
-            text: '',
-            style_class: 'grammar-status-info',
             visible: false,
         });
-        this.actor.add_child(this._statusLabel);
+        const resultText = this._resultLabel.get_clutter_text();
+        resultText.set_line_wrap(true);
+        resultText.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR);
+        resultText.set_ellipsize(Pango.EllipsizeMode.NONE);
 
-        // ==========================================
-        // Output Container
-        // ==========================================
-        this._outputContainer = new St.BoxLayout({
-            vertical: true,
-            style_class: 'grammar-output-container',
-            visible: false,
-            x_expand: true,
+        this._page.add_child(this._entry);
+        this._page.add_child(this._resultLabel);
+        this._sheet.set_child(this._page);
+        // Pasted text makes the page taller only after the cursor has moved.
+        this._sheet.get_vadjustment().connect('notify::upper', () => {
+            if (!this._result)
+                this._scrollToCursor();
         });
-
-        // 1. Dedicated Corrected Text Card (Collapsible, uncollapsed by default)
-        this._correctedCard = new St.BoxLayout({
-            vertical: true,
-            style_class: 'grammar-corrected-card',
-            x_expand: true,
-        });
-
-        const correctedHeader = new St.BoxLayout({
-            style_class: 'grammar-corrected-header',
-            x_expand: true,
-        });
-
-        this._correctedToggleBtn = new St.Button({
-            label: '▾ Corrected Text',
-            style_class: 'grammar-corrected-toggle-btn',
-            can_focus: true,
-            x_expand: true,
-            x_align: Clutter.ActorAlign.START,
-            y_align: Clutter.ActorAlign.CENTER,
-        });
-        this._correctedToggleBtn.connect('clicked', () => this._toggleCorrectedCard());
-        if (this._correctedToggleBtn.label_actor) {
-            const ct = this._correctedToggleBtn.label_actor.get_clutter_text();
-            if (ct) {
-                ct.set_ellipsize(Pango.EllipsizeMode.NONE);
-                ct.set_line_wrap(false);
-            }
-        }
-        correctedHeader.add_child(this._correctedToggleBtn);
-
-        this._copyBtn = new St.Button({
-            label: 'Copy',
-            style_class: 'grammar-copy-btn',
-            can_focus: true,
-            x_expand: false,
-            x_align: Clutter.ActorAlign.END,
-            y_align: Clutter.ActorAlign.CENTER,
-        });
-        this._copyBtn.connect('clicked', () => this._onCopy());
-        correctedHeader.add_child(this._copyBtn);
-
-        this._correctedCard.add_child(correctedHeader);
-
-        // Corrected text body with scroll view
-        this._correctedBodyBox = new St.BoxLayout({
-            vertical: true,
-            x_expand: true,
-            visible: true, // Uncollapsed by default
-        });
-
-        this._correctedScroll = new St.ScrollView({
-            style_class: 'grammar-corrected-scroll',
-            x_expand: true,
-        });
-        this._correctedScroll.set_policy(St.PolicyType.NEVER, St.PolicyType.AUTOMATIC);
-
-        const resultBox = new St.BoxLayout({
-            vertical: true,
-            x_expand: true,
-        });
-
-        this._resultText = new St.Label({
-            text: '',
-            style_class: 'grammar-result-text',
-            x_expand: true,
-        });
-        this._resultText.get_clutter_text().set_line_wrap(true);
-        resultBox.add_child(this._resultText);
-        this._correctedScroll.set_child(resultBox);
-
-        this._correctedBodyBox.add_child(this._correctedScroll);
-        this._correctedCard.add_child(this._correctedBodyBox);
-        this._outputContainer.add_child(this._correctedCard);
-
-        // 2. Collapsible Changes Section (Scrollable on overflow)
-        this._changesSection = new St.BoxLayout({
-            vertical: true,
-            style_class: 'grammar-input-box',
-            x_expand: true,
-        });
-
-        this._expanderBtn = new St.Button({
-            label: '▸ View Changes',
-            style_class: 'grammar-expander-btn',
-            can_focus: true,
-            x_expand: true,
-        });
-        this._expanderBtn.connect('clicked', () => this._toggleChangesExpander());
-        this._changesSection.add_child(this._expanderBtn);
-
-        // Changes scroll view
-        this._changesScroll = new St.ScrollView({
-            style_class: 'grammar-changes-scroll',
-            x_expand: true,
-            visible: false, // Collapsed by default
-        });
-        this._changesScroll.set_policy(St.PolicyType.NEVER, St.PolicyType.AUTOMATIC);
-
-        this._changesContentBox = new St.BoxLayout({
-            vertical: true,
-            style_class: 'grammar-changes-panel',
-            x_expand: true,
-        });
-        this._changesScroll.set_child(this._changesContentBox);
-        this._changesSection.add_child(this._changesScroll);
-
-        this._outputContainer.add_child(this._changesSection);
-        this.actor.add_child(this._outputContainer);
+        this.actor.add_child(this._sheet);
     }
 
-    focusInput() {
-        if (this._entry) {
-            this._entry.grab_key_focus();
-        }
+    _buildStatus() {
+        const row = new St.BoxLayout({ style_class: 'gnex-status-row', x_expand: true });
+        this._tick = new St.Label({ text: '✓', style_class: 'gnex-tick', visible: false });
+        this._status = new St.Label({ style_class: 'gnex-status', x_expand: true });
+        const statusText = this._status.get_clutter_text();
+        statusText.set_line_wrap(true);
+        statusText.set_ellipsize(Pango.EllipsizeMode.NONE);
+        row.add_child(this._tick);
+        row.add_child(this._status);
+        this.actor.add_child(row);
     }
 
-    async _onSubmit() {
-        if (this._isLoading) return;
+    _buildActions() {
+        const row = new St.BoxLayout({ style_class: 'gnex-actions', x_expand: true });
+        const button = (label, styleClass, onClick) => {
+            const btn = new St.Button({ label, style_class: styleClass, can_focus: true });
+            btn.connect('clicked', onClick);
+            return btn;
+        };
 
-        const text = this._entry.get_text().trim();
-        if (!text) {
-            this._showStatus('Please enter some text to correct.', true);
+        this._clearBtn = button('Clear', 'gnex-btn', () => this._onClear());
+        this._editBtn = button('Edit', 'gnex-btn', () => this._onEdit());
+        this._marksBtn = button('Hide marks', 'gnex-btn', () => this._onToggleMarks());
+        this._submitBtn = button('Correct', 'gnex-btn gnex-btn-main', () => this._submit());
+        this._copyBtn = button('Copy', 'gnex-btn gnex-btn-main', () => this._onCopy());
+
+        for (const btn of [this._clearBtn, this._editBtn, this._marksBtn])
+            row.add_child(btn);
+        row.add_child(new St.Widget({ x_expand: true }));
+        row.add_child(this._submitBtn);
+        row.add_child(this._copyBtn);
+        this.actor.add_child(row);
+    }
+
+    // Wrapped text does not report its full height inside St.ScrollView, so it is
+    // set by hand. This waits for idle because 'text-changed' fires before the
+    // new text is laid out.
+    _queueFit() {
+        if (this._fitIdleId)
             return;
-        }
-
-        this._setLoading(true);
-        this._showStatus('Contacting Gemini and proofreading text...', false);
-
-        try {
-            const result = await this._grammarService.fixGrammar(text);
-
-            this._lastCorrectedText = result.correctedText;
-            this._resultText.set_text(result.correctedText);
-
-            // Corrected Text Card is uncollapsed by default
-            this._correctedBodyBox.visible = true;
-            this._correctedToggleBtn.set_label('▾ Corrected Text');
-            if (this._correctedToggleBtn.label_actor) {
-                const ct = this._correctedToggleBtn.label_actor.get_clutter_text();
-                if (ct) {
-                    ct.set_ellipsize(Pango.EllipsizeMode.NONE);
-                    ct.set_line_wrap(false);
-                }
+        this._fitIdleId = GLib.idle_add(GLib.PRIORITY_HIGH_IDLE, () => {
+            this._fitIdleId = null;
+            const actor = this._result ? this._resultLabel : this._entry;
+            // `width` would give the unwrapped width while a relayout is pending.
+            const width = this._page.get_allocation_box().get_width();
+            if (width > 0) {
+                const [, natural] = actor.get_clutter_text().get_preferred_height(width);
+                actor.set_height(Math.ceil(natural));
             }
-
-            // Parse and configure collapsible changes
-            this._renderChanges(result.changes);
-
-            this._outputContainer.visible = true;
-            this._statusLabel.visible = false;
-
-            if (this._onEntryAdded) {
-                this._onEntryAdded();
-            }
-        } catch (error) {
-            console.error('[GrammarAssistant] Error fixing text:', error);
-            this._showStatus(error.message || 'An unexpected error occurred.', true);
-        } finally {
-            this._setLoading(false);
-        }
-    }
-
-    _toggleCorrectedCard() {
-        const isNowVisible = !this._correctedBodyBox.visible;
-        this._correctedBodyBox.visible = isNowVisible;
-        this._correctedToggleBtn.set_label(isNowVisible ? '▾ Corrected Text' : '▸ Corrected Text');
-        if (this._correctedToggleBtn.label_actor) {
-            const ct = this._correctedToggleBtn.label_actor.get_clutter_text();
-            if (ct) {
-                ct.set_ellipsize(Pango.EllipsizeMode.NONE);
-                ct.set_line_wrap(false);
-            }
-        }
-    }
-
-    _renderChanges(rawChanges) {
-        this._changesContentBox.destroy_all_children();
-        this._changesScroll.visible = false; // Collapsed by default
-
-        const parsed = this._parseChangesText(rawChanges);
-        this._lastChangesInfo = parsed;
-
-        if (parsed.type === 'table' && parsed.rows.length > 0) {
-            const count = parsed.rows.length;
-            this._baseExpanderLabel = `View ${count} ${count === 1 ? 'Change' : 'Changes'} Made`;
-            this._expanderBtn.set_label(`▸ ${this._baseExpanderLabel}`);
-            this._expanderBtn.visible = true;
-
-            for (const row of parsed.rows) {
-                const rowBox = new St.BoxLayout({
-                    vertical: false,
-                    style_class: 'grammar-change-row',
-                    x_expand: true,
-                });
-
-                const origLabel = new St.Label({
-                    text: `“${row.original}”`,
-                    style_class: 'grammar-change-orig',
-                });
-                origLabel.get_clutter_text().set_line_wrap(true);
-                rowBox.add_child(origLabel);
-
-                const arrowLabel = new St.Label({
-                    text: ' ➔ ',
-                    style_class: 'grammar-change-arrow',
-                });
-                rowBox.add_child(arrowLabel);
-
-                const corrLabel = new St.Label({
-                    text: `“${row.corrected}”`,
-                    style_class: 'grammar-change-corr',
-                    x_expand: true,
-                });
-                corrLabel.get_clutter_text().set_line_wrap(true);
-                rowBox.add_child(corrLabel);
-
-                this._changesContentBox.add_child(rowBox);
-            }
-        } else if (parsed.type === 'no_errors') {
-            this._baseExpanderLabel = 'No errors found (text is correct)';
-            this._expanderBtn.set_label(`✓ ${this._baseExpanderLabel}`);
-            this._expanderBtn.visible = true;
-
-            const noErrorsLabel = new St.Label({
-                text: 'All grammar, spelling, and phrasing look sound!',
-                style_class: 'grammar-no-errors-label',
-            });
-            this._changesContentBox.add_child(noErrorsLabel);
-        } else if (parsed.content && parsed.content.trim()) {
-            this._baseExpanderLabel = 'View Changes Summary';
-            this._expanderBtn.set_label(`▸ ${this._baseExpanderLabel}`);
-            this._expanderBtn.visible = true;
-
-            const textLabel = new St.Label({
-                text: parsed.content,
-                style_class: 'grammar-status-info',
-            });
-            textLabel.get_clutter_text().set_line_wrap(true);
-            this._changesContentBox.add_child(textLabel);
-        } else {
-            this._expanderBtn.visible = false;
-        }
-    }
-
-    _parseChangesText(text) {
-        if (!text || !text.trim()) {
-            return { type: 'empty', rows: [] };
-        }
-
-        if (text.toLowerCase().includes('no errors found')) {
-            return { type: 'no_errors', rows: [] };
-        }
-
-        const lines = text.split('\n').map(l => l.trim()).filter(l => l.startsWith('|'));
-        if (lines.length >= 3) {
-            const rows = [];
-            for (let i = 2; i < lines.length; i++) {
-                const parts = lines[i].split('|');
-                if (parts.length >= 3) {
-                    const orig = parts[1].trim();
-                    const corr = parts[2].trim();
-                    if (orig && corr && orig !== 'Original' && !orig.startsWith('---')) {
-                        rows.push({ original: orig, corrected: corr });
-                    }
-                }
-            }
-            if (rows.length > 0) {
-                return { type: 'table', rows };
-            }
-        }
-
-        return { type: 'text', content: text.trim() };
-    }
-
-    _toggleChangesExpander() {
-        const isNowVisible = !this._changesScroll.visible;
-        this._changesScroll.visible = isNowVisible;
-
-        if (this._baseExpanderLabel) {
-            const prefix = isNowVisible ? '▾ Hide' : '▸';
-            const labelText = isNowVisible
-                ? `${prefix} Changes`
-                : `${prefix} ${this._baseExpanderLabel}`;
-            this._expanderBtn.set_label(labelText);
-        }
-    }
-
-    _onClear() {
-        this._entry.set_text('');
-        this._outputContainer.visible = false;
-        this._changesScroll.visible = false;
-        this._statusLabel.visible = false;
-        this._charCountLabel.set_text('');
-        this._lastCorrectedText = '';
-        this._entry.set_height(85);
-        const vadj = this._entryScroll.get_vadjustment();
-        if (vadj) vadj.set_value(0);
-        this.focusInput();
-    }
-
-    _onCopy() {
-        if (!this._lastCorrectedText) return;
-
-        const clipboard = St.Clipboard.get_default();
-        clipboard.set_text(St.ClipboardType.CLIPBOARD, this._lastCorrectedText);
-
-        this._copyBtn.set_label('Copied!');
-
-        if (this._resetCopyTimeoutId) {
-            GLib.source_remove(this._resetCopyTimeoutId);
-            this._resetCopyTimeoutId = null;
-        }
-
-        this._resetCopyTimeoutId = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 2, () => {
-            this._copyBtn.set_label('Copy');
-            this._resetCopyTimeoutId = null;
             return GLib.SOURCE_REMOVE;
         });
     }
 
-    _showStatus(message, isError) {
-        this._statusLabel.set_text(message);
-        this._statusLabel.set_style_class_name(isError ? 'grammar-status-error' : 'grammar-status-info');
-        this._statusLabel.visible = true;
+    _scrollToCursor() {
+        const adjustment = this._sheet.get_vadjustment();
+        const rect = this._entry.get_clutter_text().get_cursor_rect();
+        if (!adjustment || !rect)
+            return;
+        const top = rect.get_y();
+        const bottom = top + rect.get_height();
+        if (bottom > adjustment.value + adjustment.page_size)
+            adjustment.value = bottom - adjustment.page_size + 8;
+        else if (top < adjustment.value)
+            adjustment.value = Math.max(0, top - 4);
     }
 
-    _setLoading(loading) {
-        this._isLoading = loading;
-        this._submitBtn.reactive = !loading;
-        this._submitBtn.can_focus = !loading;
-        this._submitBtn.set_label(loading ? 'Fixing...' : 'Fix Grammar');
+    /** Shows the controls that belong to the current state. */
+    _update() {
+        const busy = this._cancellable !== null;
+        const done = this._result !== null;
+
+        this._entry.visible = !done;
+        this._entry.get_clutter_text().set_editable(!busy);
+        this._resultLabel.visible = done;
+
+        this._submitBtn.visible = !done;
+        this._submitBtn.reactive = !busy;
+        this._submitBtn.can_focus = !busy;
+        this._submitBtn.set_label(busy ? 'Correcting…' : 'Correct');
+        if (busy)
+            this._submitBtn.add_style_class_name('gnex-btn-busy');
+        else
+            this._submitBtn.remove_style_class_name('gnex-btn-busy');
+        this._clearBtn.set_label(busy ? 'Cancel' : 'Clear');
+
+        this._copyBtn.visible = done;
+        this._editBtn.visible = done;
+        this._marksBtn.visible = done && this._result.count > 0;
+        this._tick.visible = done;
     }
 
-    destroy() {
+    _setStatus(text, isError = false) {
+        this._status.set_text(text);
+        this._status.set_style_class_name(isError ? 'gnex-status gnex-status-error' : 'gnex-status');
+    }
+
+    _showHint() {
+        const length = [...this._entry.get_text()].length;
+        if (length === 0)
+            this._setStatus('Ctrl+Enter to correct');
+        else
+            this._setStatus(length === 1 ? '1 character' : `${length} characters`);
+    }
+
+    focusInput() {
+        if (this._result)
+            this._copyBtn.grab_key_focus();
+        else
+            this._entry.grab_key_focus();
+    }
+
+    async _submit() {
+        if (this._cancellable || this._result)
+            return;
+
+        const text = this._entry.get_text().trim();
+        if (!text) {
+            this._setStatus('Type or paste some text first.', true);
+            return;
+        }
+
+        const cancellable = new Gio.Cancellable();
+        this._cancellable = cancellable;
+        this._setStatus('Reading your text…');
+        this._update();
+
+        // A cancelled request must not touch the view: it may show something
+        // else by now, or be destroyed.
+        try {
+            const result = await this._grammarService.fixGrammar(text, cancellable);
+            if (cancellable.is_cancelled())
+                return;
+            this._cancellable = null;
+            this._showResult(text, result.correctedText);
+            this.focusInput();
+        } catch (error) {
+            if (cancellable.is_cancelled())
+                return;
+            console.error('[GrammarAssistant] Error correcting text:', error);
+            this._cancellable = null;
+            this._update();
+            this._setStatus(error.message || 'Something went wrong. Try again.', true);
+            return;
+        }
+        this._onEntryAdded?.();
+    }
+
+    _cancelRequest() {
+        this._cancellable?.cancel();
+        this._cancellable = null;
+    }
+
+    /** Opens a saved correction on the sheet. */
+    showEntry(entry) {
+        this._cancelRequest();
+        this._entry.set_text(entry.originalText);
+        this._showResult(entry.originalText, entry.correctedText);
+    }
+
+    _showResult(originalText, correctedText) {
+        const segments = diffTexts(originalText, correctedText);
+        const count = segments ? countChanges(segments) : 0;
+        this._result = { correctedText, segments, count };
+        this._showMarks = true;
+        this._resetCopyLabel();
+        this._renderResult();
+        this._update();
+
+        if (!segments)
+            this._setStatus('Corrected. This text is too long to show marks.');
+        else if (count === 0)
+            this._setStatus(originalText === correctedText ? 'No changes needed' : 'Only spacing changed');
+        else
+            this._setStatus(count === 1 ? '1 change' : `${count} changes`);
+        this._sheet.get_vadjustment().value = 0;
+    }
+
+    _renderResult() {
+        const { segments, correctedText } = this._result;
+        this._resultLabel.get_clutter_text().set_markup(segments
+            ? toPangoMarkup(segments, this._showMarks)
+            : escapeMarkup(correctedText));
+        this._marksBtn.set_label(this._showMarks ? 'Hide marks' : 'Show marks');
+        this._queueFit();
+    }
+
+    _onToggleMarks() {
+        this._showMarks = !this._showMarks;
+        this._renderResult();
+    }
+
+    _onEdit() {
+        this._result = null;
+        this._update();
+        this._showHint();
+        this._queueFit();
+        this.focusInput();
+    }
+
+    _onClear() {
+        if (this._cancellable) {
+            this._cancelRequest(); // keeps the typed text
+        } else {
+            this._result = null;
+            this._entry.set_text('');
+            this._sheet.get_vadjustment().value = 0;
+        }
+        this._update();
+        this._showHint();
+        this.focusInput();
+    }
+
+    _onCopy() {
+        St.Clipboard.get_default().set_text(St.ClipboardType.CLIPBOARD, this._result.correctedText);
+        this._resetCopyLabel();
+        this._copyBtn.set_label('Copied');
+        this._resetCopyTimeoutId = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 2, () => {
+            this._resetCopyTimeoutId = null;
+            this._copyBtn.set_label('Copy');
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    _resetCopyLabel() {
         if (this._resetCopyTimeoutId) {
             GLib.source_remove(this._resetCopyTimeoutId);
             this._resetCopyTimeoutId = null;
+        }
+        this._copyBtn.set_label('Copy');
+    }
+
+    destroy() {
+        this._cancelRequest();
+        this._resetCopyLabel();
+        if (this._fitIdleId) {
+            GLib.source_remove(this._fitIdleId);
+            this._fitIdleId = null;
         }
     }
 }

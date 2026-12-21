@@ -27,6 +27,7 @@ ubuntu-extension/
 │   └── grammar-assistant-[16|24|32|48|64|128|256].png
 ├── lib/
 │   ├── grammarService.js   # Orchestrator & model auto-healing coordinator
+│   ├── markup.js           # Compares texts and draws proofreader's marks
 │   ├── historyService.js   # Offline local history storage (~/.local/share/grammar-assistant/)
 │   ├── secretService.js    # GNOME Keyring encrypted credential vault (libsecret)
 │   └── providers/
@@ -36,7 +37,7 @@ ubuntu-extension/
 ├── schemas/
 │   └── org.gnome.shell.extensions.bhupinder1151.grammar-assistant.gschema.xml
 └── ui/
-    ├── assistantView.js    # Input box, action buttons, corrected card, diff table
+    ├── assistantView.js    # The sheet: writing and marked-up result
     └── historyView.js      # Browse past queries, copy old results, delete items
 ```
 
@@ -73,100 +74,47 @@ ubuntu-extension/
       icon_size: 20, // <-- Edit icon pixel size here (e.g. 18, 20, 22)
   });
   ```
-- **Popup menu width & padding**: In `stylesheet.css`:
-  ```css
-  .grammar-popup-container {
-      width: 480px;  /* <-- Change total popup width */
-      padding: 12px;
-      spacing: 10px;
-  }
-  ```
+- **Popup width**: `.gnex-container` in `stylesheet.css`.
 
 ---
 
-### 2. Text Input Card & Entry Box
+### 2. The Sheet (`ui/assistantView.js`)
 
-- **File**: `ui/assistantView.js` (lines ~26–85)
-- **Styling**: `stylesheet.css` (lines ~45–70)
+The popup has one sheet with two states: writing (an `St.Entry`) and result (an `St.Label` in the same place). `_update()` shows the controls for the current state.
 
-| What to change | Where to edit | Code / Property |
-| :--- | :--- | :--- |
-| **Placeholder Hint** | `ui/assistantView.js` (~line 39) | `hint_text: 'Paste or type text to check and fix (Ctrl+Enter to submit)...'` |
-| **Box Height & Overflow** | `stylesheet.css` (`.grammar-entry-scroll`) | `height: 95px;` (Change to `120px` if you want a taller box) |
-| **Background & Border** | `stylesheet.css` (`.grammar-entry-scroll`) | `background-color: rgba(255, 255, 255, 0.08);`<br>`border: 1px solid rgba(255, 255, 255, 0.15);` |
-| **Focus Blue Glow** | `stylesheet.css` (`.grammar-entry-focused`) | `border-color: #3584e4; box-shadow: inset 0 0 0 1px #3584e4;` |
-| **Font Size & Color** | `stylesheet.css` (`.grammar-text-entry`) | `font-size: 13px; color: #ffffff;` |
-| **Submit Hotkey** | `ui/assistantView.js` (~lines 50–57) | Checks for `Clutter.KEY_Return` + `CONTROL_MASK` (Ctrl+Enter) |
-| **Character Counter** | `ui/assistantView.js` (~line 65) | `this._charCountLabel.set_text(...)` |
+| What to change | Where to edit |
+| :--- | :--- |
+| **Placeholder text** | `hint_text` in `_buildSheet` |
+| **Buttons and labels** | `_buildActions` and `_update` |
+| **Status line text** | `_showHint` and `_showResult` |
+| **Submit hotkey** | `key-press-event` handler in `_buildSheet` |
+| **Sheet colour and height limits** | `.gnex-sheet` in `stylesheet.css` |
+| **Text size and colour** | `.gnex-entry` and `.gnex-result` in `stylesheet.css` |
+
+The palette is listed at the top of `stylesheet.css`. Green is used only for the "done" tick.
 
 > [!IMPORTANT]
-> In GNOME Shell 46, `St.ScrollView` requires its scrollable child to implement the `StScrollable` interface. That is why `this._entry` is wrapped inside an `St.BoxLayout` (`entryBox`), and set via `this._entryScroll.set_child(entryBox)`. Never replace `set_child` with `add_child`.
+> In GNOME Shell 46, `St.ScrollView` requires a child that implements `StScrollable`, set with `set_child()`. That is why the entry and result sit inside an `St.BoxLayout`.
+
+### 3. Proofreader's Marks (`lib/markup.js`)
+
+`diffTexts` compares the typed and corrected text word by word, and `toPangoMarkup` draws the marks. The mark colours are the `REMOVED` and `ADDED` constants, because Pango markup cannot use the stylesheet. After changing this file, run:
+
+```bash
+gjs -m tests/markup.test.js
+```
+
+### 4. History
+
+| What to change | Where to edit |
+| :--- | :--- |
+| **Rows and day headings** | `_createRow` and `_dayName` in `ui/historyView.js` |
+| **History file path** | `lib/historyService.js` |
+| **Styling** | `.gnex-history-*` in `stylesheet.css` |
 
 ---
 
-### 3. Action Buttons ("Fix Grammar" & "Clear")
-
-- **File**: `ui/assistantView.js` (lines ~86–120)
-- **Styling**: `stylesheet.css` (lines ~75–105)
-
-| What to change | Where to edit | Code / Property |
-| :--- | :--- | :--- |
-| **"Fix Grammar" Label** | `ui/assistantView.js` | `this._submitBtn = new St.Button({ label: 'Fix Grammar' });` |
-| **Loading Text** | `ui/assistantView.js` (`_setLoading`) | `this._submitBtn.set_label(loading ? 'Fixing...' : 'Fix Grammar');` |
-| **Primary Button Color** | `stylesheet.css` (`.grammar-submit-btn`) | `background-color: #3584e4;` (Hover: `#1c71d8`) |
-| **Clear Button Action** | `ui/assistantView.js` (`_onClear`) | Clears entry text and hides error status |
-| **Clear Button Color** | `stylesheet.css` (`.grammar-clear-btn`) | `color: #deddda;` (Hover: `rgba(255, 255, 255, 0.08)`) |
-
----
-
-### 4. Corrected Text Output Card
-
-- **File**: `ui/assistantView.js` (lines ~140–205)
-- **Styling**: `stylesheet.css` (lines ~120–180)
-
-| What to change | Where to edit | Details |
-| :--- | :--- | :--- |
-| **Card Container** | `stylesheet.css` (`.grammar-corrected-card`) | Border color (`rgba(53, 132, 228, 0.32)`), background tint, padding |
-| **Collapse Toggle Header** | `ui/assistantView.js` (`_toggleCorrectedCard`) | Toggles `_correctedBodyBox.visible` and arrow label (`▾ Corrected Text` vs `▸ Corrected Text`) |
-| **Default State** | `ui/assistantView.js` (~line 182) | `visible: true` (uncollapsed by default when results arrive) |
-| **Copy Button Label** | `ui/assistantView.js` (`_onCopy`) | Switches `Copy` -> `Copied!` for 2 seconds (strictly no emojis) |
-| **Copy Button Reset Timeout** | `ui/assistantView.js` (~line 430) | `GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 2, ...)` |
-| **Max Height & Scroll** | `stylesheet.css` (`.grammar-corrected-scroll`) | `max-height: 180px;` (Sets max visible lines before scrolling) |
-| **Result Typography** | `stylesheet.css` (`.grammar-result-text`) | `font-size: 13.5px; line-height: 1.45; color: #ffffff;` |
-
----
-
-### 5. Changes Summary & Diff View
-
-- **File**: `ui/assistantView.js` (lines ~205–235 and `_renderChanges` ~lines 340–400)
-- **Styling**: `stylesheet.css` (lines ~180–240)
-
-| What to change | Where to edit | Details |
-| :--- | :--- | :--- |
-| **Collapsible Button** | `ui/assistantView.js` (`_toggleChangesExpander`) | Toggles `▸ View Changes` vs `▾ Hide Changes` |
-| **Default State** | `ui/assistantView.js` (~line 228) | `visible: false` (collapsed by default to conserve space) |
-| **Diff Parser** | `ui/assistantView.js` (`_renderChanges`) | Parses markdown table lines `| Original | Corrected | Reason |` returned by Gemini |
-| **Badge Colors** | `stylesheet.css` | `.grammar-change-original` (`#f66151` red strike-through)<br>`.grammar-change-corrected` (`#33d17a` green text)<br>`.grammar-change-reason` (`#9a9996` gray explanation) |
-| **Max Height & Scroll** | `stylesheet.css` (`.grammar-changes-scroll`) | `max-height: 180px;` |
-
----
-
-### 6. Local History Tab & Storage
-
-- **UI File**: `ui/historyView.js`
-- **Backend File**: `lib/historyService.js`
-- **Styling**: `stylesheet.css` (`.grammar-history-*`)
-
-| What to change | Where to edit | Details |
-| :--- | :--- | :--- |
-| **History File Path** | `lib/historyService.js` (~line 18) | Default: `~/.local/share/grammar-assistant/history.json` |
-| **Max Stored Items** | `schemas/...gschema.xml` | Key `history-max-items` (default `100`) |
-| **Row Rendering** | `ui/historyView.js` (`_createEntryRow`) | Displays timestamp, preview text, Copy button, and Delete button |
-| **Clear All Action** | `ui/historyView.js` (`_onClearAll`) | Empties the history JSON file and refreshes the list |
-
----
-
-### 7. Settings / Preferences Window (Adwaita)
+### 5. Settings / Preferences Window (Adwaita)
 
 - **File**: `prefs.js`
 - **Schema**: `schemas/org.gnome.shell.extensions.bhupinder1151.grammar-assistant.gschema.xml`
@@ -182,7 +130,7 @@ ubuntu-extension/
 
 ---
 
-### 8. AI Prompt & Multi-Provider Engine
+### 6. AI Prompt & Multi-Provider Engine
 
 - **Active Provider**: `lib/providers/geminiProvider.js`
 - **Base Interface**: `lib/providers/baseProvider.js`
@@ -268,7 +216,7 @@ Before publishing or sharing the extension, complete this checklist:
 ### 1. GNOME Extensions Review Guidelines Checklist
 
 The official review team at [extensions.gnome.org (EGO)](https://extensions.gnome.org/) requires:
-* [x] **No Unsolicited Network Calls**: API calls are only made when the user explicitly clicks "Fix Grammar" or "Test Connection". Never make background calls on startup or enable.
+* [x] **No Unsolicited Network Calls**: API calls are only made when the user explicitly clicks "Correct" or "Test Connection". Never make background calls on startup or enable.
 * [x] **No `eval()` or Function Constructors**: Code uses clean ES module imports without dynamic string execution.
 * [x] **Clean Lifecycle on `disable()`**:
   - In `extension.js`, `disable()` must unbind all shortcuts (`Main.wm.removeKeybinding`).
