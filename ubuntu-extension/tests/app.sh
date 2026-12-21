@@ -11,9 +11,11 @@ image=gnex-grammar-assistant-test:24.04
 docker build -q -t "$image" "$repo/tests" >/dev/null
 
 # Lets the container open a window. The copy is needed because the user inside
-# the container cannot read ~/.Xauthority.
-cookie=$(mktemp)
-trap 'rm -f "$cookie"' EXIT
+# the container cannot read ~/.Xauthority. Its folder is closed to other users.
+private=$(mktemp -d)
+cookie=$private/xauthority
+trap 'rm -rf "$private"' EXIT
+touch "$cookie"
 xauth nlist "$DISPLAY" | sed 's/^..../ffff/' | xauth -f "$cookie" nmerge - 2>/dev/null
 chmod 644 "$cookie"
 number=${DISPLAY#*:}; number=${number%%.*}
