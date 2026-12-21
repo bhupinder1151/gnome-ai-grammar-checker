@@ -51,6 +51,8 @@ test('finds the answer among other text', () => {
         `${'{x} '.repeat(60)}${answer}${' {x}'.repeat(60)}`,
         `${answer} Note: {"corrected" is the key}`,
         `An open { brace. ${answer}`,
+        `{"corrected": "draft"} Better: ${answer}`,
+        `{"corrected": "broken",} Again: ${answer}`,
         `I try {"corrected": "draft"}</think> ${answer}`,
     ])
         check(parseReply(raw).correctedText === 'It works.', raw);
