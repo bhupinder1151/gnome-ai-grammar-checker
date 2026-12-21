@@ -112,13 +112,13 @@ class Base(unittest.TestCase):
         with open(HISTORY) as f:
             return json.load(f)
 
-
-class Popup(Base):
     def assert_not_cut_off(self):
         bad = self.view('[v._resultLabel, ...v._wrapped].map(l => l.clutter_text).filter(t => t.height + 1 < '
                         't.get_preferred_height(t.get_allocation_box().get_width())[1]).map(t => t.text)')
         self.assertEqual(bad, [])
 
+
+class Popup(Base):
     def test_shows_marks_and_explanations(self):
         self.correct()
         shell.screenshot('result')
@@ -180,6 +180,9 @@ class Popup(Base):
         self.assertEqual(self.view('v._entry.get_text()'), TYPED)
         self.assertFalse(os.path.exists(HISTORY), 'a cancelled correction was saved')
 
+
+
+class Robustness(Base):
     def test_disable_while_waiting(self):
         FakeAI.delay = 0.5
         self.open(TYPED)
@@ -187,23 +190,6 @@ class Popup(Base):
         time.sleep(0.1)
         shell.disable()
         time.sleep(0.8)
-
-    def test_text_survives_screen_lock(self):
-        # GNOME disables extensions while the screen is locked.
-        self.open('An unfinished message')
-        shell.disable()
-        shell.enable()
-        self.assertEqual(self.view('v._entry.get_text()'), 'An unfinished message')
-        self.assertEqual(self.status(), '21 characters')
-
-    def test_result_survives_screen_lock(self):
-        self.correct()
-        shell.disable()
-        shell.enable()
-        self.open()
-        self.assertEqual(self.status(), '4 changes')
-        self.assertEqual(len(self.view('v._wrapped.map(l => l.text)')), 4)
-        self.assert_not_cut_off()
 
     def test_unusual_texts(self):
         for text in ('👩‍👩‍👧 emoji 🎉 &amp; <b>', 'مرحبا بالعالم، كيف حالك؟', 'मैं घर जाता हूँ।', '你好世界。', 'a\u0001b \ufffe c', 'x' * 3000):
@@ -221,6 +207,23 @@ class Popup(Base):
         took = shell.js(f'(() => {{ const t = Date.now(); T.ext._assistantView.showEntry({{originalText: {json.dumps(words)},'
                         f' correctedText: {json.dumps(words.replace("word", "Word"))}}}); return Date.now() - t; }})()')
         self.assertLess(took, 150)
+
+    def test_text_survives_screen_lock(self):
+        # GNOME disables extensions while the screen is locked.
+        self.open('An unfinished message')
+        shell.disable()
+        shell.enable()
+        self.assertEqual(self.view('v._entry.get_text()'), 'An unfinished message')
+        self.assertEqual(self.status(), '21 characters')
+
+    def test_result_survives_screen_lock(self):
+        self.correct()
+        shell.disable()
+        shell.enable()
+        self.open()
+        self.assertEqual(self.status(), '4 changes')
+        self.assertEqual(len(self.view('v._wrapped.map(l => l.text)')), 4)
+        self.assert_not_cut_off()
 
     def test_long_text(self):
         text = 'The quick brown fox jump over the lazy dog. ' * 60
@@ -410,7 +413,8 @@ class DamagedHistory(Base):
 class Settings(Base):
     def setUp(self):
         super().setUp()
-        self.app = subprocess.Popen(['gjs', '-m', '/src/tests/settings_window.js', UUID], text=True,
+        self.app = subprocess.Popen(['gjs', '-m', '/src/tests/settings_window.js', UUID,
+                                     f'http://127.0.0.1:{server.server_port}'], text=True,
                                     stdin=subprocess.PIPE, stdout=subprocess.PIPE)
         self.addCleanup(self.app.kill)
         wait(lambda: self.js('!!row("Service")'), 'the settings window', 10)
@@ -449,6 +453,37 @@ class Settings(Base):
         time.sleep(0.3)
         labels = self.js('all(Gtk.Label).map(l => l.get_text())')
         self.assertIn('Shortcut reset to <Super><Alt>g', labels)
+
+    def click(self, label, number=0):
+        self.js(f'all(Gtk.Button).filter(b => b.label === "{label}")[{number}].emit("clicked"); 0')
+
+    def wait_for_text(self, text):
+        wait(lambda: self.js(f'all(Gtk.Label).some(l => l.get_text() === {json.dumps(text)})'), text)
+
+    def test_test_key(self):
+        self.js('row("OpenRouter API Key").text = "typed-key"; 0')
+        FakeAI.script = [(200, {'data': {}}), (401, {'error': {'code': 401, 'message': 'x'}})]
+        self.click('Test Key', 1)
+        self.wait_for_text('Your OpenRouter key works.')
+        self.assertEqual((FakeAI.requests[0][0], FakeAI.requests[0][1]['Authorization']), ('/key', 'Bearer typed-key'))
+        self.click('Test Key', 1)
+        # The new message must not wait for the old one to disappear.
+        wait(lambda: self.js('all(Gtk.Label).some(l => l.get_text().startsWith("OpenRouter did not accept"))'), 'the error', 2)
+
+    def test_load_free_models(self):
+        text = {'architecture': {'output_modalities': ['text']}}
+        FakeAI.script = [(200, {'data': [
+            {'id': 'b/two:free', **text}, {'id': 'a/one:free', **text}, {'id': '~a/latest:free', **text}, {'id': 'a/paid', **text},
+            {'id': 'a/image:free', 'architecture': {'output_modalities': ['image']}}]})]
+        self.click('Load List')
+        self.wait_for_text('2 free models available')
+        model = 'all(Adw.ComboRow).filter(r => r.title === "Model")[1]'
+        names = self.js(f'[...Array({model}.model.get_n_items()).keys()].map(i => {model}.model.get_string(i))')
+        self.assertEqual(names, ['Automatic (free)', 'a/one:free', 'b/two:free'])
+        self.assertEqual(self.get('openrouter-model'), "'automatic'")
+        self.js(f'{model}.selected = 2; 0')
+        time.sleep(0.2)
+        self.assertEqual(self.get('openrouter-model'), "'b/two:free'")
 
     def test_history_limit(self):
         self.js('row("Corrections to Keep").value = 25; 0')

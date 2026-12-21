@@ -12,3 +12,4 @@ Changes made on the `auto-improve` branch, newest last. Decisions made without a
 - 03:22 Added a test that the release package contains exactly the extension's files. It was already correct.
 - 03:23 Opening a history entry no longer throws away text you had not sent; "Clear" brings it back.
 - 03:23 Long texts now get marks too (tested with 4,000 words). Before, texts over about 700 words often had none. Also added tests for emoji, Arabic, Hindi, Chinese and very long words.
+- 03:26 Settings messages now appear at once instead of waiting up to 5 seconds for the previous one. Added tests for "Test Key" and "Load List".

@@ -15,6 +15,10 @@ const { ExtensionPrefsDialog } = await import(`${js}/extensionPrefsDialog.js`);
 const [info] = Gio.DBus.session.call_sync('org.gnome.Shell', '/org/gnome/Shell', 'org.gnome.Shell.Extensions',
     'GetExtensionInfo', new imports.gi.GLib.Variant('(s)', [ARGV[0]]), null, 0, -1, null).deepUnpack();
 
+// Send requests to the fake AI server instead of the real ones.
+const { BaseAIProvider } = await import(`file://${info.path.deepUnpack?.() ?? info.path}/lib/providers/baseProvider.js`);
+Object.defineProperty(BaseAIProvider.prototype, 'baseUrl', { get: () => ARGV[1], set() {} });
+
 function* descendants(widget) {
     for (let child = widget.get_first_child(); child; child = child.get_next_sibling()) {
         yield child;

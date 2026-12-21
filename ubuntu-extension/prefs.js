@@ -12,7 +12,11 @@ import { AUTOMATIC } from './lib/providers/openRouterProvider.js';
 import { HistoryService } from './lib/historyService.js';
 
 // Plain text, so that <, > and & in a message are shown as they are.
-const showToast = (window, title) => window.add_toast(new Adw.Toast({ title, use_markup: false }));
+const showToast = (window, title) => window.add_toast(new Adw.Toast({
+    title,
+    use_markup: false,
+    priority: Adw.ToastPriority.HIGH, // replaces the previous message instead of waiting for it
+}));
 
 export default class GrammarAssistantPreferences extends ExtensionPreferences {
     fillPreferencesWindow(window) {

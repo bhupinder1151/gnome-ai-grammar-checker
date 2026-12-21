@@ -12,7 +12,7 @@ prefix=gnex-grammar-assistant-test-$$
 docker build -q -t "$image" "$repo/tests" >/dev/null
 
 # Each part gets its own container and its own GNOME Shell.
-if [ $# -gt 0 ]; then parts=("$*"); else parts=(Popup "Services Errors" "History DamagedHistory Package" Settings); fi
+if [ $# -gt 0 ]; then parts=(Settings "Popup Services" "History DamagedHistory Package" "Robustness Errors"); fi
 
 cleanup() { for i in "${!parts[@]}"; do docker rm -f "$prefix-$i" >/dev/null 2>&1 || true; done; }
 trap cleanup EXIT
