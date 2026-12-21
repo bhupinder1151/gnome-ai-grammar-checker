@@ -25,3 +25,6 @@ Changes made on the `auto-improve` branch, newest last. Decisions made without a
 - 03:32 Security: requests no longer follow redirects, which would have sent your API key and text to another address. Added direct tests for the networking code.
 - 03:32 When the AI service itself is down, the message now says so instead of "HTTP 503".
 - 03:34 `install.sh` says what to do when GNOME has not found the extension yet, instead of "Installation complete!", and removes files deleted from the source. `reload.sh` reuses it, and the docs no longer claim it reloads JavaScript.
+- 03:35 Opening the popup on the History tab shows the current list, also after clearing it in Settings.
+- 03:35 Testing a key you have not saved yet now reminds you to save it.
+- 03:35 Damaged history entries without an ID can no longer be deleted together by accident.

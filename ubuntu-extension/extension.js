@@ -47,9 +47,12 @@ export default class GrammarAssistantExtension extends Extension {
 
         // Auto-focus input when menu opens
         this._indicator.menu.connect('open-state-changed', (menu, isOpen) => {
-            if (isOpen && this._currentTab === 'assistant') {
+            if (!isOpen)
+                return;
+            if (this._currentTab === 'assistant')
                 this._assistantView.focusInput();
-            }
+            else
+                this._historyView.refresh(); // Settings may have cleared it
         });
     }
 
@@ -167,9 +170,6 @@ export default class GrammarAssistantExtension extends Extension {
     _toggleMenu() {
         if (this._indicator) {
             this._indicator.menu.toggle();
-            if (this._indicator.menu.isOpen && this._currentTab === 'assistant') {
-                this._assistantView.focusInput();
-            }
         }
     }
 

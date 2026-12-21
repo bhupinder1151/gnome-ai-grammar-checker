@@ -295,7 +295,9 @@ export default class GrammarAssistantPreferences extends ExtensionPreferences {
             if (!key)
                 return 'Enter a key first.';
             await provider.testKey(key, { model: settings.get_string(`${provider.id}-model`) });
-            return `Your ${provider.name} key works.`;
+            return key === await secretService.getApiKey(provider.id)
+                ? `Your ${provider.name} key works.`
+                : 'This key works. Click Save Key to use it.';
         });
         const saveBtn = new Gtk.Button({
             label: 'Save Key',

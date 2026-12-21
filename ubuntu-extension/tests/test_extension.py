@@ -396,6 +396,24 @@ class History(Base):
         time.sleep(0.4)
         self.assertTrue(shell.js('global.stage.key_focus === T.ext._tabButtons.history'))
 
+    def test_reopening_shows_the_current_list(self):
+        self.correct()
+        shell.js('T.ext._switchTab("history"); 0')
+        time.sleep(0.3)
+        shell.js('T.ext._indicator.menu.close(); 0')
+        with open(HISTORY, 'w') as f:  # cleared in Settings
+            f.write('[]')
+        self.open()
+        self.assertEqual(shell.js('T.ext._historyView._list.get_n_children()'), 0)
+
+    def test_entries_without_id_are_not_deleted_together(self):
+        entry = {'timestamp': 1700000000, 'originalText': 'a', 'correctedText': 'b'}
+        os.makedirs(os.path.dirname(HISTORY), exist_ok=True)
+        with open(HISTORY, 'w') as f:
+            json.dump([entry, entry, {**entry, 'id': 'x'}], f)
+        self.addCleanup(lambda: [os.remove(f) for f in glob.glob(HISTORY + '.damaged-*')])
+        self.assertEqual(shell.js_async('T.ext._grammarService.historyService.getEntries().then(e => e.map(x => x.id))'), ['x'])
+
     def test_hidden_list_is_not_rebuilt(self):
         self.correct()
         self.assertEqual(shell.js('T.ext._historyView._list.get_n_children()'), 0)
@@ -552,11 +570,24 @@ class Settings(Base):
         self.js('row("OpenRouter API Key").text = "typed-key"; 0')
         FakeAI.script = [(200, {'data': {}}), (401, {'error': {'code': 401, 'message': 'x'}})]
         self.click('Test Key', 1)
-        self.wait_for_text('Your OpenRouter key works.')
+        self.wait_for_text('This key works. Click Save Key to use it.')
         self.assertEqual((FakeAI.requests[0][0], FakeAI.requests[0][1]['Authorization']), ('/key', 'Bearer typed-key'))
         self.click('Test Key', 1)
         # The new message must not wait for the old one to disappear.
         wait(lambda: self.js('all(Gtk.Label).some(l => l.get_text().startsWith("OpenRouter did not accept"))'), 'the error', 2)
+
+    def test_testing_a_new_key_reminds_to_save(self):
+        wait(lambda: self.js('row("OpenRouter API Key").text') == 'router-key', 'the saved key')
+        FakeAI.script = [(200, {'data': {}})] * 3
+        self.click('Test Key', 1)
+        self.wait_for_text('Your OpenRouter key works.')
+        self.js('row("OpenRouter API Key").text = "typed-key"; 0')
+        self.click('Test Key', 1)
+        self.wait_for_text('This key works. Click Save Key to use it.')
+        self.click('Save Key', 1)
+        self.wait_for_text('OpenRouter key saved.')
+        self.click('Test Key', 1)
+        self.wait_for_text('Your OpenRouter key works.')
 
     def test_load_free_models(self):
         text = {'architecture': {'output_modalities': ['text']}}

@@ -1,7 +1,7 @@
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 
-const isUsable = entry => typeof entry?.originalText === 'string' &&
+const isUsable = entry => typeof entry?.id === 'string' && typeof entry.originalText === 'string' &&
     typeof entry.correctedText === 'string' && Number.isInteger(entry.timestamp);
 
 /**
