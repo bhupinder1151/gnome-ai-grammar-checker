@@ -30,36 +30,67 @@ export class HistoryService {
         }
     }
 
-    /**
-     * Loads history entries asynchronously.
-     * @returns {Promise<Array>}
-     */
+    /** @returns {Promise<Array>} saved corrections, newest first; empty if they cannot be read */
     async getEntries() {
-        if (!this._historyFile.query_exists(null))
+        try {
+            return this._parse(await this._read());
+        } catch (error) {
+            console.error('[GrammarAssistant] Error loading history:', error);
             return [];
+        }
+    }
 
-        return new Promise(resolve => {
+    /** @returns {Promise<string|null>} null if there is no history yet */
+    _read() {
+        return new Promise((resolve, reject) => {
             this._historyFile.load_contents_async(null, (file, result) => {
                 try {
                     const [, contents] = file.load_contents_finish(result);
-                    const entries = JSON.parse(new TextDecoder().decode(contents));
-                    resolve(Array.isArray(entries) ? entries : []);
-                } catch (err) {
-                    console.error('[GrammarAssistant] Error loading history:', err);
-                    resolve([]);
+                    resolve(new TextDecoder().decode(contents));
+                } catch (error) {
+                    if (error.matches?.(Gio.IOErrorEnum, Gio.IOErrorEnum.NOT_FOUND))
+                        resolve(null);
+                    else
+                        reject(error);
                 }
             });
         });
     }
 
+    _parse(json) {
+        if (json === null)
+            return [];
+        const entries = JSON.parse(json);
+        if (!Array.isArray(entries))
+            throw new Error('The history file does not hold a list');
+        // One bad entry must not hide the others.
+        return entries.filter(entry => typeof entry?.originalText === 'string' &&
+            typeof entry.correctedText === 'string' && Number.isInteger(entry.timestamp));
+    }
+
     /** Runs changes one after another, so that none of them is lost. */
     _change(update) {
-        const change = this._lastChange.then(async () => this._saveEntries(update(await this.getEntries())));
+        const change = this._lastChange.then(async () => {
+            // If the file exists but cannot be read, this throws, so it is not overwritten.
+            const json = await this._read();
+            let entries;
+            try {
+                entries = this._parse(json);
+            } catch (error) {
+                console.error('[GrammarAssistant] Keeping a copy of the damaged history:', error);
+                this._historyFile.set_display_name(`history.json.damaged-${GLib.get_real_time()}`, null);
+                entries = [];
+            }
+            await this._saveEntries(update(entries));
+        });
         this._lastChange = change.catch(() => {});
         return change;
     }
 
-    /** Adds a correction to the top of the history. */
+    /**
+     * Adds a correction to the top of the history.
+     * @returns {Promise<{entry: object, saved: boolean}>} the entry can be shown even if saving failed
+     */
     async addEntry({ originalText, correctedText, notes, provider, model }) {
         const entry = {
             id: GLib.uuid_string_random(),
@@ -70,8 +101,13 @@ export class HistoryService {
             provider,
             model,
         };
-        await this._change(entries => [entry, ...entries].slice(0, this._getMaxItems()));
-        return entry;
+        try {
+            await this._change(entries => [entry, ...entries].slice(0, this._getMaxItems()));
+            return { entry, saved: true };
+        } catch (error) {
+            console.error('[GrammarAssistant] Error saving to history:', error);
+            return { entry, saved: false };
+        }
     }
 
     async deleteEntry(id) {
@@ -95,14 +131,14 @@ export class HistoryService {
                 bytes,
                 null,
                 false,
-                Gio.FileCreateFlags.REPLACE_DESTINATION,
+                // PRIVATE: only this user can read it.
+                Gio.FileCreateFlags.REPLACE_DESTINATION | Gio.FileCreateFlags.PRIVATE,
                 null,
                 (file, result) => {
                     try {
                         const [success] = file.replace_contents_finish(result);
                         resolve(success);
                     } catch (e) {
-                        console.error('[GrammarAssistant] Error saving history:', e);
                         reject(e);
                     }
                 }

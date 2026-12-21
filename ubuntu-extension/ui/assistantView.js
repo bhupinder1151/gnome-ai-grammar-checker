@@ -248,11 +248,13 @@ export class AssistantView {
         // A cancelled request must not touch the view: it may show something
         // else by now, or be destroyed.
         try {
-            const entry = await this._grammarService.fixGrammar(text, cancellable);
+            const { entry, saved } = await this._grammarService.fixGrammar(text, cancellable);
             if (cancellable.is_cancelled())
                 return;
             this._cancellable = null;
             this._showResult(entry);
+            if (!saved)
+                this._setStatus(`${this._status.text.replace(/\.$/, '')}. Could not save it to your history.`);
             this.focusInput();
         } catch (error) {
             if (cancellable.is_cancelled())

@@ -1,5 +1,5 @@
 """End-to-end tests: every test drives the installed extension in a real GNOME Shell."""
-import json, os, subprocess, sys, threading, time, unittest
+import glob, json, os, shutil, stat, subprocess, sys, threading, time, unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 sys.path.insert(0, os.path.dirname(__file__))
@@ -283,6 +283,46 @@ class History(Base):
         shell.js_async('Promise.all([1, 2, 3].map(n => T.ext._grammarService.historyService.addEntry('
                        '{originalText: `${n}`, correctedText: `${n}`, notes: null, provider: "x", model: "y"})))')
         self.assertEqual([e['originalText'] for e in self.history()], ['3', '2'])
+
+
+    def test_only_the_user_can_read_it(self):
+        self.correct()
+        self.assertEqual(stat.S_IMODE(os.stat(HISTORY).st_mode), 0o600)
+        os.chmod(HISTORY, 0o644)  # written by an older version
+        self.view('(v._onClear(), 0)')
+        self.correct()
+        self.assertEqual(stat.S_IMODE(os.stat(HISTORY).st_mode), 0o600)
+
+    def test_bad_entries_are_skipped(self):
+        os.makedirs(os.path.dirname(HISTORY), exist_ok=True)
+        good = {'id': 'x', 'timestamp': 1700000000, 'originalText': 'a', 'correctedText': 'b'}
+        with open(HISTORY, 'w') as f:
+            json.dump([None, {'id': 'y'}, good, {**good, 'timestamp': 'soon'}], f)
+        self.assertEqual(shell.js_async('T.ext._grammarService.historyService.getEntries().then(e => e.length)'), 1)
+
+
+class DamagedHistory(Base):
+    expect_errors = True
+
+    def test_correction_is_shown_when_it_cannot_be_saved(self):
+        folder = os.path.dirname(HISTORY)
+        shutil.rmtree(folder, ignore_errors=True)
+        with open(folder, 'w'):  # a file where the folder should be
+            pass
+        self.addCleanup(os.remove, folder)
+        self.correct()
+        self.assertEqual(self.status(), '4 changes. Could not save it to your history.')
+
+    def test_unreadable_file_is_kept(self):
+        self.correct()
+        with open(HISTORY, 'w') as f:
+            f.write('[{"originalText": "precious"')
+        self.view('(v._onClear(), 0)')
+        self.correct()
+        self.assertEqual(len(self.history()), 1)
+        kept = glob.glob(HISTORY + '.damaged-*')
+        self.addCleanup(lambda: [os.remove(f) for f in kept])
+        self.assertEqual([open(f).read() for f in kept], ['[{"originalText": "precious"'])
 
 
 class Settings(Base):

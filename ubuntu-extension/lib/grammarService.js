@@ -16,7 +16,7 @@ export class GrammarService {
         return this._providerFactory.getProvider(this._settings.get_string('active-provider'));
     }
 
-    /** @returns {Promise<object>} the saved history entry */
+    /** @returns {Promise<{entry: object, saved: boolean}>} the history entry, and whether it was saved */
     async fixGrammar(text, cancellable = null) {
         const provider = this.provider;
         const apiKey = await this._secretService.getApiKey(provider.id);
