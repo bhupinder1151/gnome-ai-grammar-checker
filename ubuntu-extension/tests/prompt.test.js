@@ -36,6 +36,12 @@ test('survives missing and wrong parts', () => {
     const { notes } = parseReply('{"corrected":"Hi","mistakes":[null,"x",{"why":5}],"alternatives":"no"}');
     check(notes.mistakes.length === 0 && notes.alternatives.length === 0 && notes.tip === '', JSON.stringify(notes));
 });
+test('reads real line breaks and tabs inside strings', () => {
+    const raw = '{\n  "corrected": "Hi team,\n\n\tIt\\"s \\\\ done.",\n  "tip": "One\r\ntwo"\n}';
+    const { correctedText, notes } = parseReply(raw);
+    check(correctedText === 'Hi team,\n\n\tIt"s \\ done.', JSON.stringify(correctedText));
+    check(notes.tip === 'One\r\ntwo', JSON.stringify(notes.tip));
+});
 test('unreadable replies give a clear error', () => {
     for (const raw of ['', 'Sure!', '{"corrected":""}', '{"corrected":']) {
         let message = '';

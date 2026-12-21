@@ -120,6 +120,8 @@ export default class GrammarAssistantExtension extends Extension {
 
         // --- Views ---
         this._assistantView = new AssistantView(this._grammarService, () => this._historyView?.refresh());
+        if (this._sheetState)
+            this._assistantView.restore(this._sheetState);
         mainContainer.add_child(this._assistantView.actor);
 
         this._historyView = new HistoryView(this._grammarService.historyService, entry => {
@@ -176,6 +178,9 @@ export default class GrammarAssistantExtension extends Extension {
         this._unbindShortcut();
 
         if (this._assistantView) {
+            // GNOME disables extensions while the screen is locked. Kept in memory
+            // only, so that unfinished text is still there after unlocking.
+            this._sheetState = this._assistantView.state;
             this._assistantView.destroy();
             this._assistantView = null;
         }

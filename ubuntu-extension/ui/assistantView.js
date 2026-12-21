@@ -14,7 +14,7 @@ export class AssistantView {
     constructor(grammarService, onEntryAdded = null) {
         this._grammarService = grammarService;
         this._onEntryAdded = onEntryAdded;
-        this._result = null; // { correctedText, segments, count }
+        this._result = null; // { entry, correctedText, segments, count }
         this._wrapped = []; // labels in the notes whose height is set by _queueFit
         this._showMarks = true;
         this._cancellable = null; // set while a request is running
@@ -268,6 +268,17 @@ export class AssistantView {
         this._onEntryAdded?.();
     }
 
+    /** What is on the sheet, for restore(). */
+    get state() {
+        return { text: this._entry.get_text(), entry: this._result?.entry ?? null };
+    }
+
+    restore({ text, entry }) {
+        this._entry.set_text(text);
+        if (entry)
+            this._showResult(entry);
+    }
+
     _cancelRequest() {
         this._cancellable?.cancel();
         this._cancellable = null;
@@ -280,10 +291,11 @@ export class AssistantView {
         this._showResult(entry);
     }
 
-    _showResult({ originalText, correctedText, notes }) {
+    _showResult(entry) {
+        const { originalText, correctedText, notes } = entry;
         const segments = diffTexts(originalText, correctedText);
         const count = segments ? countChanges(segments) : 0;
-        this._result = { correctedText, segments, count };
+        this._result = { entry, correctedText, segments, count };
         this._showMarks = true;
         this._resetCopyLabel();
         this._renderNotes(notes);

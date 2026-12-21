@@ -69,6 +69,7 @@ class Base(unittest.TestCase):
         if os.path.exists(HISTORY):
             os.remove(HISTORY)
         shell.reset_settings()
+        shell.js('if (T.ext) T.ext._sheetState = null; 0')
         shell.enable()
         if self.fake:
             shell.js(f'for (const p of T.ext._grammarService._providerFactory.providers)'
@@ -187,6 +188,23 @@ class Popup(Base):
         shell.disable()
         time.sleep(0.8)
 
+    def test_text_survives_screen_lock(self):
+        # GNOME disables extensions while the screen is locked.
+        self.open('An unfinished message')
+        shell.disable()
+        shell.enable()
+        self.assertEqual(self.view('v._entry.get_text()'), 'An unfinished message')
+        self.assertEqual(self.status(), '21 characters')
+
+    def test_result_survives_screen_lock(self):
+        self.correct()
+        shell.disable()
+        shell.enable()
+        self.open()
+        self.assertEqual(self.status(), '4 changes')
+        self.assertEqual(len(self.view('v._wrapped.map(l => l.text)')), 4)
+        self.assert_not_cut_off()
+
     def test_long_text(self):
         text = 'The quick brown fox jump over the lazy dog. ' * 60
         self.open(text)
@@ -222,6 +240,17 @@ class Services(Base):
                          [(True, 'a/b:free'), (False, 'a/b:free')])
         self.assertEqual(self.status(), '4 changes')
 
+    def test_unchanged_text_has_no_mistakes(self):
+        text = REPLY['corrected']
+        self.correct(text)
+        self.assertEqual(self.status(), 'No changes needed')
+        self.assertEqual(self.history()[0]['notes']['mistakes'], [])
+
+    def test_retired_gemini_model(self):
+        shell.setting('gemini-model', 'gemini-1.5-flash')
+        shell.js_async('T.ext._grammarService.provider.testKey("k", {model: "gemini-1.5-flash"})')
+        self.assertEqual(FakeAI.requests[0][0], '/models/gemini-3.5-flash-lite:generateContent')
+
     def test_style_and_explanation_settings(self):
         shell.setting('writing-style', 'original')
         shell.setting('explain-mistakes', 'false')
@@ -241,11 +270,18 @@ class Errors(Base):
             ((429, {'error': {'code': 429, 'message': 'x'}}), 'busy or your limit is used up'),
             ((200, {'error': {'code': 502, 'message': 'Provider down'}}), 'Provider down'),
             ((200, {'choices': [{'message': {'content': 'Sure!'}}]}), 'could not be read'),
+            ((403, {'error': {'code': 403, 'message': 'Your input was flagged'}}), 'Your input was flagged'),
         ]:
             FakeAI.script = [answer]
             self.correct()
             self.assertIn(expected, self.status())
         shell.screenshot('error')
+
+    def test_gemini_refuses_text(self):
+        for answer in ({'promptFeedback': {'blockReason': 'SAFETY'}}, {'candidates': [{'finishReason': 'SAFETY'}]}):
+            FakeAI.script = [(200, answer)]
+            self.correct()
+            self.assertEqual(self.status(), 'Gemini refused to correct this text.')
 
     def test_missing_key(self):
         shell.js_async('T.ext._grammarService._secretService.clearApiKey("gemini")')
@@ -361,6 +397,12 @@ class Settings(Base):
             time.sleep(0.15)
             self.assertEqual(self.get('shortcut-toggle').replace('<Primary>', '<Control>'), f"['{saved}']", typed)
             self.assertEqual(self.js('row("Toggle Popup Shortcut").has_css_class("error")'), typed != saved, typed)
+
+    def test_shortcut_reset_message_shows(self):
+        self.js('all(Gtk.Button).find(b => b.label === "Reset").emit("clicked"); 0')
+        time.sleep(0.3)
+        labels = self.js('all(Gtk.Label).map(l => l.get_text())')
+        self.assertIn('Shortcut reset to <Super><Alt>g', labels)
 
     def test_all_texts_show(self):
         with open(f'{OUTPUT}/session.log') as f:
