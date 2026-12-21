@@ -359,6 +359,13 @@ class Errors(Base):
         wait(lambda: 'busy' in self.status(), 'the error')
         self.assertTrue(shell.js('!!global.stage.key_focus && T.ext._assistantView.actor.contains(global.stage.key_focus)'))
 
+    def test_keyring_cannot_be_opened(self):
+        shell.js('T.ext._grammarService._secretService.getApiKey = () => Promise.reject(new Error("GDBus.Error: no such thing")); 0')
+        self.correct()
+        self.assertTrue(self.status().startswith('Could not read your API key from the keyring.'), self.status())
+        self.assertEqual(self.view('v._entry.text'), TYPED)
+        self.assertEqual(FakeAI.requests, [])
+
     def test_gemini_refuses_text(self):
         for answer in ({'promptFeedback': {'blockReason': 'SAFETY'}}, {'candidates': [{'finishReason': 'SAFETY'}]}):
             FakeAI.script = [(200, answer)]

@@ -57,20 +57,53 @@ const escapeControlCharacters = json => json.replace(/"(?:[^"\\]|\\.)*"/gs, stri
 const asText = value => typeof value === 'string' ? value.trim() : '';
 const asList = value => Array.isArray(value) ? value : [];
 
+const MAX_ATTEMPTS = 50;
+
+/** The end of the JSON object that starts at `start`, or -1. Braces inside strings do not count. */
+function objectEnd(raw, start) {
+    const tokens = /"(?:[^"\\]|\\.)*"|[{}]/gs;
+    tokens.lastIndex = start;
+    let depth = 0;
+    for (let match; (match = tokens.exec(raw));) {
+        if (match[0] === '{')
+            depth++;
+        else if (match[0] === '}' && --depth === 0)
+            return tokens.lastIndex;
+    }
+    return -1;
+}
+
+/**
+ * Some models wrap the JSON in a code block, add sentences around it or write a
+ * draft first, so this looks for the last object that has a corrected text.
+ */
+function findReply(raw) {
+    let reply = null;
+    // The limit keeps a broken reply from freezing the desktop.
+    let start = raw.indexOf('{');
+    for (let attempts = 0; start !== -1 && attempts < MAX_ATTEMPTS; attempts++) {
+        const end = objectEnd(raw, start);
+        let next = start + 1;
+        if (end !== -1) {
+            try {
+                const object = JSON.parse(escapeControlCharacters(raw.slice(start, end)));
+                if (asText(object.corrected))
+                    reply = object;
+                next = end;
+            } catch {
+                // Not JSON: look further.
+            }
+        }
+        start = raw.indexOf('{', next);
+    }
+    return reply;
+}
+
 /**
  * @returns {{correctedText: string, notes: {mistakes: Array, alternatives: string[], tip: string}}}
  */
 export function parseReply(raw) {
-    // Some models wrap the JSON in a code block or add a sentence around it.
-    const start = raw.indexOf('{');
-    const end = raw.lastIndexOf('}');
-    let reply = null;
-    try {
-        reply = JSON.parse(escapeControlCharacters(raw.slice(start, end + 1)));
-    } catch {
-        // Reported below.
-    }
-
+    const reply = findReply(raw);
     const correctedText = asText(reply?.corrected);
     if (!correctedText)
         throw new Error('The AI sent a reply that could not be read. Try again.');

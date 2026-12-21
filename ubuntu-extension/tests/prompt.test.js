@@ -42,6 +42,18 @@ test('reads real line breaks and tabs inside strings', () => {
     check(correctedText === 'Hi team,\n\n\tIt"s \\ done.', JSON.stringify(correctedText));
     check(notes.tip === 'One\r\ntwo', JSON.stringify(notes.tip));
 });
+test('finds the answer among other text', () => {
+    const answer = JSON.stringify(full);
+    for (const raw of [
+        `The text {name} looks fine: ${answer}`,
+        `${answer}\nI kept {name} as it is.`,
+        `<think>Maybe {"corrected": "It is work."}? No.</think>${answer}`,
+        `${answer.slice(0, 30)}\nLet me start again.\n${answer}`,
+    ])
+        check(parseReply(raw).correctedText === 'It works.', raw);
+    const code = JSON.stringify({ corrected: 'Use {"corrected": "x"} and } here.' });
+    check(parseReply(code).correctedText === 'Use {"corrected": "x"} and } here.', 'braces in the text');
+});
 test('unreadable replies give a clear error', () => {
     for (const raw of ['', 'Sure!', '{"corrected":""}', '{"corrected":']) {
         let message = '';
@@ -51,6 +63,17 @@ test('unreadable replies give a clear error', () => {
             message = e.message;
         }
         check(message.includes('could not be read'), `${raw}: ${message}`);
+    }
+});
+test('gives up quickly on garbage', () => {
+    for (const raw of ['{'.repeat(40000), '{"'.repeat(20000), '{"a":"b"'.repeat(6000)]) {
+        const start = Date.now();
+        try {
+            parseReply(raw);
+        } catch {
+            // Expected.
+        }
+        check(Date.now() - start < 300, `${Date.now() - start} ms`);
     }
 });
 test('prompt follows the settings', () => {

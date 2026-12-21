@@ -19,7 +19,12 @@ export class GrammarService {
     /** @returns {Promise<{entry: object, saved: boolean}>} the history entry, and whether it was saved */
     async fixGrammar(text, cancellable = null) {
         const provider = this.provider;
-        const apiKey = await this._secretService.getApiKey(provider.id);
+        let apiKey;
+        try {
+            apiKey = await this._secretService.getApiKey(provider.id);
+        } catch (error) {
+            throw new Error(`Could not read your API key from the keyring. (${error.message})`);
+        }
         if (!apiKey)
             throw new Error(`Add your ${provider.name} API key in Settings first.`);
 
