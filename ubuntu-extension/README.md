@@ -68,7 +68,7 @@ Put `OPENROUTER_API_KEY=...` in front of `./tests/app.sh` to start with OpenRout
 
 For in-depth guides on editing components, testing locally, and packaging for release:
 - 📘 **[Developer & Customization Guide](DEVELOPER_GUIDE.md)**: Visual breakdown of where and what to edit across every card, button, icon, and setting.
-- 🔄 **Instant Reloading**: Run `./reload.sh` to compile, sync, and reload changes in 1 second.
+- 🔄 **Reloading**: Run `./reload.sh` to install your changes. Style changes show at once; JavaScript changes need a GNOME Shell restart.
 - 📦 **Packaging**: Run `./pack.sh` to generate the `.shell-extension.zip` for the GNOME Extensions Store.
 - 🛠️ **[Architecture & PRD](ARCHITECTURE_AND_PRD.md)**: System design and multi-provider architecture.
 - 🧠 **[Gemini API Guide](GEMINI_API_GUIDE.md)**: Details on Gemini 3.x models, prompts, and credentials.

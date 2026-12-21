@@ -4,7 +4,7 @@ Welcome to the complete developer and maintenance handbook for **GNEX Grammar As
 
 This guide explains:
 1. **[Where and What to Edit](#where-and-what-to-edit)** — Complete map of every component (icons, text box, buttons, cards, diffs, settings, AI prompts).
-2. **[How to Test Edits](#how-to-test-edits)** — Instant inner-loop reload workflow and live debugging.
+2. **[How to Test Edits](#how-to-test-edits)** — Docker tests, reloading and live debugging.
 3. **[Preparing for the Final Product](#preparing-for-the-final-product)** — Versioning, packaging, and submitting to the GNOME Extensions Store (EGO).
 
 ---
@@ -19,7 +19,7 @@ ubuntu-extension/
 ├── extension.js            # Top-panel indicator, popup window, shortcut binder, lifecycle
 ├── prefs.js                # Preferences window (GTK4 / Libadwaita)
 ├── stylesheet.css          # Visual styling for the popup, cards, buttons, and diffs
-├── reload.sh               # 1-second development reload script
+├── reload.sh               # Installs the current code and shows recent messages
 ├── pack.sh                 # Distribution packager for extensions.gnome.org
 ├── install.sh              # Full local installation and compilation script
 ├── icons/                  # Circular top-panel badge icons (16px to 256px)
@@ -151,19 +151,13 @@ To add a service:
 ### In Docker
 `./tests/run.sh` runs every test in a real GNOME Shell, and `./tests/app.sh` opens the extension in a window. Both use your current code, and neither installs anything.
 
-### The 1-Second Reload Cycle (Inner Loop)
-Whenever you make any changes to `.js`, `.css`, `.xml`, or `icons`, run:
-
+### On Your Own Desktop
 ```bash
 cd ubuntu-extension
 ./reload.sh
 ```
 
-`./reload.sh` automatically:
-1. Recompiles the GSettings schema (`glib-compile-schemas`).
-2. Syncs updated files to `~/.local/share/gnome-shell/extensions/gnex-grammar-assistant@bhupinder1151.github.io/`.
-3. Toggles GNOME Shell to reload the extension without logging out.
-4. Checks the system journal for any GNOME Shell errors.
+This installs the current code, turns the extension off and on, and prints its recent messages. Changes to `stylesheet.css` show at once. GNOME keeps JavaScript in memory, so after changing a `.js` file, also restart GNOME Shell: press `Alt+F2` and enter `r` on X11, or log out and in on Wayland.
 
 ### Live Log Streaming
 To watch live logs as you click buttons or press shortcuts:

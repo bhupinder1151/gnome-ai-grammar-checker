@@ -622,6 +622,49 @@ class Package(unittest.TestCase):
         self.assertEqual(packed - {'schemas/gschemas.compiled'}, expected)
 
 
+class Install(unittest.TestCase):
+    """Runs the scripts with a made-up home folder and gnome-extensions command."""
+
+    def setUp(self):
+        self.root = f'{HOME}/install-test'
+        shutil.copytree('/src', f'{self.root}/src', ignore=shutil.ignore_patterns('output', '*.zip'))
+        self.addCleanup(shutil.rmtree, self.root)
+        self.target = f'{self.root}/home/.local/share/gnome-shell/extensions/{UUID}'
+
+    def run_script(self, name, enable_works=True):
+        os.makedirs(f'{self.root}/bin', exist_ok=True)
+        with open(f'{self.root}/bin/gnome-extensions', 'w') as f:
+            f.write(f'#!/bin/sh\necho "$@" >> {self.root}/calls\n'
+                    + ('' if enable_works else '[ "$1" != enable ] || { echo "does not exist" >&2; exit 2; }\n'))
+        os.chmod(f.name, 0o755)
+        env = {**os.environ, 'HOME': f'{self.root}/home', 'PATH': f'{self.root}/bin:{os.environ["PATH"]}'}
+        return subprocess.run(['bash', f'{self.root}/src/{name}'], env=env, text=True, capture_output=True, timeout=20)
+
+    def test_installs_and_removes_old_files(self):
+        os.makedirs(f'{self.target}/lib')
+        with open(f'{self.target}/lib/deleted-long-ago.js', 'w'):
+            pass
+        done = self.run_script('install.sh')
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(sorted(os.listdir(f'{self.target}/lib')), sorted(os.listdir('/src/lib')))
+        for name in ('metadata.json', 'extension.js', 'prefs.js', 'stylesheet.css', 'ui', 'icons', 'schemas/gschemas.compiled'):
+            self.assertTrue(os.path.exists(f'{self.target}/{name}'), name)
+        self.assertFalse(os.path.exists(f'{self.target}/tests'))
+
+    def test_first_install_says_what_to_do_next(self):
+        done = self.run_script('install.sh', enable_works=False)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn('not running yet', done.stdout)
+        self.assertIn(f'gnome-extensions enable {UUID}', done.stdout)
+        self.assertNotIn('complete', done.stdout)
+
+    def test_reload_installs_and_mentions_the_restart(self):
+        done = self.run_script('reload.sh')
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertTrue(os.path.exists(f'{self.target}/extension.js'))
+        self.assertIn('Restart GNOME Shell', done.stdout)
+
+
 @unittest.skipUnless(os.environ.get('OPENROUTER_API_KEY'), 'needs OPENROUTER_API_KEY')
 class Live(Base):
     fake = False

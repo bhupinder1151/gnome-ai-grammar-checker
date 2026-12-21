@@ -1,50 +1,36 @@
 #!/usr/bin/env bash
-set -e
+# Installs the extension for the current user and turns it on.
+set -euo pipefail
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-UUID="gnex-grammar-assistant@bhupinder1151.github.io"
-TARGET_DIR="${HOME}/.local/share/gnome-shell/extensions/${UUID}"
+source=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+uuid=gnex-grammar-assistant@bhupinder1151.github.io
+target=$HOME/.local/share/gnome-shell/extensions/$uuid
+folders=(schemas lib ui icons)
 
-echo "========================================================"
-echo "Installing GNEX Grammar Assistant Extension"
-echo "UUID: ${UUID}"
-echo "Target: ${TARGET_DIR}"
-echo "========================================================"
+glib-compile-schemas --strict "$source/schemas"
 
-# 1. Compile GSettings schemas
-echo "[1/4] Compiling GSettings schema..."
-glib-compile-schemas "${SCRIPT_DIR}/schemas/"
+mkdir -p "$target"
+# Files that no longer exist in the source must not stay behind.
+for folder in "${folders[@]}"; do rm -rf "${target:?}/$folder"; done
+for item in metadata.json extension.js prefs.js stylesheet.css "${folders[@]}"; do
+    cp -r "$source/$item" "$target/"
+done
+echo "Installed in $target"
 
-# 2. Prepare extension directory
-echo "[2/4] Preparing local extension directory..."
-mkdir -p "${TARGET_DIR}"
+if [ "${XDG_SESSION_TYPE:-}" = x11 ]; then
+    restart='press Alt+F2, type r and press Enter'
+else
+    restart='log out and log in again'
+fi
 
-# 3. Copy files
-echo "[3/4] Copying extension files..."
-cp -r \
-    "${SCRIPT_DIR}/metadata.json" \
-    "${SCRIPT_DIR}/extension.js" \
-    "${SCRIPT_DIR}/prefs.js" \
-    "${SCRIPT_DIR}/stylesheet.css" \
-    "${SCRIPT_DIR}/schemas" \
-    "${SCRIPT_DIR}/lib" \
-    "${SCRIPT_DIR}/ui" \
-    "${SCRIPT_DIR}/icons" \
-    "${TARGET_DIR}/"
-
-# 4. Enable / Reload the extension
-echo "[4/4] Reloading extension via gnome-extensions CLI..."
-gnome-extensions disable "${UUID}" 2>/dev/null || true
+gnome-extensions disable "$uuid" 2>/dev/null || true
 sleep 0.5
-gnome-extensions enable "${UUID}" || true
-
-echo "========================================================"
-echo "Installation complete!"
-echo ""
-echo "Note: If this is the first time installing on Wayland, you may"
-echo "need to log out and log back in (or restart your session) for"
-echo "GNOME Shell to discover the newly registered extension."
-echo ""
-echo "To open the extension settings directly:"
-echo "  gnome-extensions prefs ${UUID}"
-echo "========================================================"
+if gnome-extensions enable "$uuid" 2>/dev/null; then
+    echo "The extension is on. Restart GNOME Shell to load changed code: $restart."
+    echo "Settings: gnome-extensions prefs $uuid"
+else
+    echo
+    echo 'It is not running yet, because GNOME only finds new extensions when it starts.'
+    echo "  1. Restart GNOME Shell: $restart."
+    echo "  2. Run: gnome-extensions enable $uuid"
+fi

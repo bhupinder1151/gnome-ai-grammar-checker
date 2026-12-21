@@ -30,7 +30,6 @@ journalctl /usr/bin/gnome-shell -f -o cat | grep -iE "grammar|gemini"
 
 - **`reload.sh` does not pick up JS changes to already loaded modules.** GNOME Shell loads `extension.js` with a plain `import(uri)`, which is cached for the life of the shell process. CSS changes do apply. For changes to `extension.js`, `lib/` or `ui/`, restart the shell: `Alt+F2`, `r` on X11, or log out and in on Wayland.
 - A first install under a new UUID also needs a shell restart before `gnome-extensions enable` can find it.
-- The scripts copy with `cp -r`, so files deleted or renamed in the repo remain in the installed directory.
 - `*.zip` and `schemas/gschemas.compiled` are generated and gitignored. `grammar-assistant@…zip` is from an older UUID; the current one is `gnex-grammar-assistant@…`.
 
 ## Architecture
