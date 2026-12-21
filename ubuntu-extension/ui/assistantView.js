@@ -53,6 +53,7 @@ export class AssistantView {
 
         this._entry = new St.Entry({
             hint_text: 'Type or paste your text',
+            accessible_name: 'Text to correct',
             style_class: 'gnex-entry',
             can_focus: true,
             x_expand: true,

@@ -163,7 +163,7 @@ export class HistoryView {
         const deleteBtn = new St.Button({
             child: new St.Icon({ icon_name: 'edit-delete-symbolic', icon_size: 14 }),
             style_class: 'gnex-icon-btn',
-            accessible_name: 'Delete',
+            accessible_name: `Delete: ${entry.correctedText}`,
             can_focus: true,
         });
         deleteBtn.connect('clicked', () => {

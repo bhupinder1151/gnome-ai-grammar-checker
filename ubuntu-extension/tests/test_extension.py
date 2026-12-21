@@ -278,6 +278,21 @@ class Robustness(Base):
         cycle(15)
         self.assertEqual(count(), before)
 
+    def test_every_control_has_a_name(self):
+        """Screen readers say the name of the focused control."""
+        self.correct()
+        shell.js('T.ext._switchTab("history"); 0')
+        time.sleep(0.4)
+        names = shell.js('''(() => {
+            const found = [];
+            const walk = a => { if (a.can_focus) found.push(a.accessible_name || a.label || ''); a.get_children().forEach(walk); };
+            walk(T.ext._indicator.menu.box);
+            return found;
+        })()''')
+        self.assertNotIn('', names)
+        self.assertIn('Text to correct', names)
+        self.assertIn("Delete: I made the changes, but it doesn't <work> & fails.", names)
+
     def test_long_text(self):
         text = 'The quick brown fox jump over the lazy dog. ' * 60
         self.open(text)
