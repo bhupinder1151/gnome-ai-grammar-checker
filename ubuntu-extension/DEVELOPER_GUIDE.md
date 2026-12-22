@@ -105,10 +105,10 @@ gjs -m tests/markup.test.js
 
 | What to change | Where to edit | Details |
 | :--- | :--- | :--- |
-| **Default Gemini model** | `schemas/...gschema.xml` and `GEMINI_MODELS` | The first model in the list is the default |
+| **Default models** | `schemas/...gschema.xml` and `models` in `lib/providers/` | Keep both the same; the first in the list is the default |
 | **Free models tried by "Automatic"** | `lib/providers/openRouterProvider.js` | `AUTOMATIC_MODELS`, three at most |
 | **Keyring schema** | `lib/secretService.js` | One key per provider ID |
-| **Key and model rows** | `prefs.js` | `_createProviderGroup` |
+| **Key and model rows** | `prefs.js` | `_createProviderGroup`; only the chosen service shows |
 | **Shortcut Configuration** | `prefs.js` (`shortcutEntryRow`) | Parses GTK accelerators and saves to GSettings `shortcut-toggle` |
 | **About & Credits Group** | `prefs.js` (`aboutGroup`) | Shows the version and **"Made using AI and me" / "Bhupinder Singh"** |
 
@@ -120,10 +120,11 @@ gjs -m tests/markup.test.js
 - **Services**: `lib/providers/`. A provider only knows how to send a prompt and test a key.
 
 To add a service:
-1. Create a subclass of `BaseAIProvider` with `complete()` and `testKey()`, a page to get a key and a privacy note.
+1. If it uses OpenAI's format, add a small subclass of `ChatProvider` in `lib/providers/chatProvider.js`. Otherwise create a subclass of `BaseAIProvider` with `complete()`, `testKey()` and `fetchModels()`.
 2. Add it to the list in `lib/providers/providerFactory.js`.
 3. Add a `<id>-model` key to the schema.
-4. Add its group in `prefs.js` with `_createProviderGroup`.
+
+Its group in Settings is made from what the provider says about itself. Add its request to `MoreServices` in the tests.
 
 ---
 

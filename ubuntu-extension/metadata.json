@@ -1,7 +1,7 @@
 {
   "uuid": "ai-grammar-checker@bhupinder1151.github.io",
   "name": "AI Grammar Checker",
-  "description": "Corrects your English and explains your mistakes in simple words. Works next to any app: select a text, open the popup and see every change.\n\nWorks with a free Google Gemini key (2-minute setup) or OpenRouter.\n\nPrivacy: your text is sent to the AI service you choose, only when you ask for a correction. The clipboard and the selected text are read only when you click \"Use selected text\", and the Copy buttons write to the clipboard. Your key is stored in GNOME Keyring and the history stays on your computer.",
+  "description": "Corrects your English and explains your mistakes in simple words. Works next to any app: select a text, open the popup and see every change.\n\nSign in with a free OpenRouter account, or use your own key for Google Gemini, OpenAI, Claude, Groq, Mistral or another service, including an AI on your own computer.\n\nPrivacy: your text is sent to the AI service you choose, only when you ask for a correction. The clipboard and the selected text are read only when you click \"Use selected text\", and the Copy buttons write to the clipboard. Your key is stored in GNOME Keyring and the history stays on your computer.",
   "shell-version": [
     "46",
     "47",

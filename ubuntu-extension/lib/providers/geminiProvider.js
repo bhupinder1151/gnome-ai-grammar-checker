@@ -1,35 +1,40 @@
 import { BaseAIProvider } from './baseProvider.js';
 
-/** The first model is the default. */
-export const GEMINI_MODELS = [
-    'gemini-3.5-flash-lite',
-    'gemini-3.8-flash',
-    'gemini-3.7-flash',
-    'gemini-3.6-flash',
-    'gemini-flash-latest',
-    'gemini-pro-latest',
+// Google has replaced these, or will soon.
+const REPLACED = [
+    [/^gemini-[12]\./, 'gemini-3.5-flash-lite'],
+    [/^gemini-3\.[67]-flash$/, 'gemini-3.8-flash'],
 ];
-
-// New API keys cannot use these any more.
-const RETIRED = /^gemini-[12]\./;
-
-const usableModel = model => !model || RETIRED.test(model) ? GEMINI_MODELS[0] : model;
+// These can answer almost without thinking. The others allow 'low' at least.
+const MINIMAL_THINKING = ['gemini-3.5-flash-lite', 'gemini-helium'];
 
 const REFUSALS = ['SAFETY', 'PROHIBITED_CONTENT', 'BLOCKLIST', 'SPII', 'RECITATION'];
 
 export class GeminiProvider extends BaseAIProvider {
     constructor() {
-        super('gemini', 'Google Gemini', 'https://generativelanguage.googleapis.com/v1beta', 'https://aistudio.google.com/apikey',
-            'With a free key, Google may use your text to improve its products. Do not use it for private text.');
+        super({
+            id: 'gemini',
+            name: 'Google Gemini',
+            baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
+            keyUrl: 'https://aistudio.google.com/apikey',
+            note: 'With a free key, Google may use your text to improve its products. Do not use it for private text.',
+            models: [
+                ['gemini-3.5-flash-lite', 'Gemini 3.5 Flash-Lite (free, fast)'],
+                ['gemini-helium', 'Gemini Helium (free, newest)'],
+                ['gemini-4-hydrogen', 'Gemini Hydrogen (free)'],
+                ['gemini-3.8-flash', 'Gemini 3.8 Flash (free)'],
+                ['gemini-4-neon', 'Gemini Neon (paid)'],
+                ['gemini-4-carbon', 'Gemini Carbon (paid)'],
+            ],
+        });
     }
 
     async complete(prompt, text, apiKey, { model, cancellable } = {}) {
-        model = usableModel(model);
+        model = this._usableModel(model);
         const body = await this._generate(model, apiKey, cancellable, {
             system_instruction: { parts: [{ text: prompt }] },
             contents: [{ role: 'user', parts: [{ text }] }],
             generationConfig: {
-                temperature: 0.2,
                 maxOutputTokens: 8192,
                 responseMimeType: 'application/json',
             },
@@ -50,13 +55,27 @@ export class GeminiProvider extends BaseAIProvider {
     }
 
     async testKey(apiKey, { model, cancellable } = {}) {
-        await this._generate(usableModel(model), apiKey, cancellable, {
+        await this._generate(this._usableModel(model), apiKey, cancellable, {
             contents: [{ role: 'user', parts: [{ text: 'Respond with OK.' }] }],
             generationConfig: { maxOutputTokens: 120 },
         });
     }
 
+    async fetchModels(apiKey) {
+        const body = await this._request('GET', '/models?pageSize=1000', { headers: { 'x-goog-api-key': apiKey } });
+        return this._textModels((body.models ?? [])
+            .filter(model => model.supportedGenerationMethods?.includes('generateContent'))
+            .map(model => model.name.replace(/^models\//, '')));
+    }
+
+    _usableModel(model) {
+        return REPLACED.find(([old]) => old.test(model))?.[1] ?? (model || this.defaultModel);
+    }
+
     _generate(model, apiKey, cancellable, payload) {
+        // Corrections do not need long thinking, which newer models do unless told otherwise.
+        if (model.startsWith('gemini-'))
+            payload.generationConfig.thinkingConfig = { thinkingLevel: MINIMAL_THINKING.includes(model) ? 'minimal' : 'low' };
         return this._request('POST', `/models/${encodeURIComponent(model)}:generateContent`, {
             headers: { 'x-goog-api-key': apiKey },
             payload,

@@ -8,8 +8,6 @@ import Pango from 'gi://Pango';
 
 import { SecretService } from './lib/secretService.js';
 import { AIProviderFactory } from './lib/providers/providerFactory.js';
-import { GEMINI_MODELS } from './lib/providers/geminiProvider.js';
-import { AUTOMATIC } from './lib/providers/openRouterProvider.js';
 import { HistoryService } from './lib/historyService.js';
 
 // Plain text, so that <, > and & in a message are shown as they are.
@@ -23,7 +21,7 @@ export default class GrammarCheckerPreferences extends ExtensionPreferences {
     fillPreferencesWindow(window) {
         const settings = this.getSettings();
         const secretService = new SecretService();
-        const { providers } = new AIProviderFactory();
+        const { providers } = new AIProviderFactory(settings);
         const historyService = new HistoryService();
 
         window.set_default_size(620, 740);
@@ -46,19 +44,18 @@ export default class GrammarCheckerPreferences extends ExtensionPreferences {
         }));
         page.add(serviceGroup);
 
-        const [gemini, openRouter] = ['gemini', 'openrouter'].map(id => providers.find(p => p.id === id));
-        page.add(this._createProviderGroup(window, settings, secretService, gemini, {
-            description: `Get a key at aistudio.google.com. ${gemini.privacyNote}`,
-            modelRow: this._createChoiceRow(settings, 'gemini-model', {
-                title: 'Model',
-                subtitle: 'Flash Lite is cheapest',
-                choices: GEMINI_MODELS.map(id => [id, id]),
-            }),
-        }));
-        page.add(this._createProviderGroup(window, settings, secretService, openRouter, {
-            description: `Get a key at openrouter.ai/keys. ${openRouter.privacyNote}`,
-            modelRow: this._createOpenRouterModelRow(window, settings, openRouter),
-        }));
+        // Only the group of the chosen service shows.
+        const groups = new Map(providers.map(provider =>
+            [provider.id, this._createProviderGroup(window, settings, secretService, provider)]));
+        const showChosen = () => {
+            const chosen = settings.get_string('active-provider');
+            for (const [id, group] of groups)
+                group.visible = id === (groups.has(chosen) ? chosen : providers[0].id);
+        };
+        settings.connect('changed::active-provider', showChosen);
+        showChosen();
+        for (const group of groups.values())
+            page.add(group);
 
         // Corrections
         const correctionsGroup = new Adw.PreferencesGroup({ title: 'Corrections' });
@@ -266,83 +263,123 @@ export default class GrammarCheckerPreferences extends ExtensionPreferences {
         return factory;
     }
 
-    _createOpenRouterModelRow(window, settings, provider) {
-        const automatic = [AUTOMATIC, 'Automatic (free)'];
-        const row = this._createChoiceRow(settings, 'openrouter-model', {
-            title: 'Model',
-            subtitle: 'Single models are often busy',
-            choices: [automatic],
-        });
-        // The list changes often, so it is loaded when asked for.
-        const loadBtn = new Gtk.Button({ label: 'Load List', valign: Gtk.Align.CENTER });
-        loadBtn.connect('clicked', async () => {
-            loadBtn.set_sensitive(false);
-            try {
-                const models = await provider.fetchFreeModels();
-                row.setChoices([automatic, ...models.map(id => [id, id])]);
-                showToast(window, models.length === 1 ? '1 free model available' : `${models.length} free models available`);
-            } catch (err) {
-                showToast(window, err.message);
-            } finally {
-                loadBtn.set_sensitive(true);
-            }
-        });
-        row.add_suffix(loadBtn);
-        return row;
-    }
-
     /** API key and model of one AI service. */
-    _createProviderGroup(window, settings, secretService, provider, { description, modelRow }) {
-        const group = new Adw.PreferencesGroup({ title: provider.name, description });
+    _createProviderGroup(window, settings, secretService, provider) {
+        const group = new Adw.PreferencesGroup({ title: provider.name, description: provider.note });
+
+        // Runs an action and shows the message it returns, or its error.
+        const createButton = (label, action, properties = {}) => {
+            const button = new Gtk.Button({ label, valign: Gtk.Align.CENTER, ...properties });
+            button.connect('clicked', async () => {
+                button.set_sensitive(false);
+                try {
+                    showToast(window, await action());
+                } catch (err) {
+                    showToast(window, err.message);
+                } finally {
+                    button.set_sensitive(true);
+                }
+            });
+            return button;
+        };
 
         const keyRow = new Adw.PasswordEntryRow({ title: `${provider.name} API Key` });
+        const typedKey = () => keyRow.get_text().trim();
         secretService.getApiKey(provider.id).then(key => {
             if (key && !keyRow.get_text())
                 keyRow.set_text(key);
         }).catch(err => console.error('[AIGrammarChecker] Error reading the API key:', err));
+
+        if (provider.canSignIn) {
+            const signInRow = new Adw.ActionRow({
+                title: `Sign in with ${provider.name}`,
+                subtitle: 'Gets your own key in the browser. A free account is enough.',
+            });
+            let cancellable = null;
+            const signInBtn = new Gtk.Button({ label: 'Sign in', valign: Gtk.Align.CENTER, css_classes: ['suggested-action'] });
+            signInBtn.connect('clicked', async () => {
+                // Clicking again starts over, for example after closing the page in the browser.
+                cancellable?.cancel();
+                const current = cancellable = new Gio.Cancellable();
+                try {
+                    const key = await provider.signIn(url => new Gtk.UriLauncher({ uri: url }).launch(window, null, null), current);
+                    await secretService.saveApiKey(provider.id, key);
+                    keyRow.set_text(key);
+                    showToast(window, `You are signed in to ${provider.name}.`);
+                } catch (err) {
+                    if (!current.is_cancelled())
+                        showToast(window, err.message);
+                }
+            });
+            window.connect('close-request', () => {
+                cancellable?.cancel();
+                return false;
+            });
+            signInRow.add_suffix(signInBtn);
+            group.add(signInRow);
+        }
+        const isCustom = provider.keyUrl === '';
+        if (isCustom) {
+            for (const [key, title] of [['custom-url', 'Address, such as http://localhost:11434/v1'], ['custom-model', 'Model']]) {
+                const row = new Adw.EntryRow({ title });
+                settings.bind(key, row, 'text', Gio.SettingsBindFlags.DEFAULT);
+                group.add(row);
+            }
+        }
         group.add(keyRow);
 
-        const run = (button, action) => button.connect('clicked', async () => {
-            button.set_sensitive(false);
-            try {
-                showToast(window, await action(keyRow.get_text().trim()));
-            } catch (err) {
-                showToast(window, err.message);
-            } finally {
-                button.set_sensitive(true);
-            }
+        const actionsRow = new Adw.ActionRow({
+            title: 'Key',
+            subtitle: isCustom ? 'Leave it empty if the service needs none' : 'Saved encrypted in your GNOME Keyring',
         });
-        const testBtn = new Gtk.Button({ label: 'Test Key', valign: Gtk.Align.CENTER });
-        run(testBtn, async key => {
-            if (!key)
+        if (!isCustom) {
+            const link = new Gtk.LinkButton({ uri: provider.keyUrl, label: 'Get Key', valign: Gtk.Align.CENTER });
+            actionsRow.add_suffix(link);
+        }
+        actionsRow.add_suffix(createButton('Test Key', async () => {
+            const key = typedKey();
+            if (!key && !isCustom)
                 return 'Enter a key first.';
             await provider.testKey(key, { model: settings.get_string(`${provider.id}-model`) });
+            if (isCustom && !key)
+                return 'The service works.';
             return key === await secretService.getApiKey(provider.id)
                 ? `Your ${provider.name} key works.`
                 : 'This key works. Click Save Key to use it.';
-        });
-        const saveBtn = new Gtk.Button({
-            label: 'Save Key',
-            valign: Gtk.Align.CENTER,
-            css_classes: ['suggested-action'],
-        });
-        run(saveBtn, async key => {
+        }));
+        actionsRow.add_suffix(createButton('Save Key', async () => {
+            const key = typedKey();
             if (key) {
                 await secretService.saveApiKey(provider.id, key);
                 return `${provider.name} key saved.`;
             }
             await secretService.clearApiKey(provider.id);
             return `${provider.name} key removed.`;
-        });
-        const actionsRow = new Adw.ActionRow({
-            title: 'Key',
-            subtitle: 'Saved encrypted in your GNOME Keyring',
-        });
-        actionsRow.add_suffix(testBtn);
-        actionsRow.add_suffix(saveBtn);
+        }, provider.canSignIn ? {} : { css_classes: ['suggested-action'] }));
         group.add(actionsRow);
 
-        group.add(modelRow);
+        if (!isCustom)
+            group.add(this._createModelRow(settings, provider, typedKey, createButton));
         return group;
+    }
+
+    /** The full list changes often, so it is loaded when asked for. */
+    _createModelRow(settings, provider, typedKey, createButton) {
+        const row = this._createChoiceRow(settings, `${provider.id}-model`, {
+            title: 'Model',
+            subtitle: provider.canSignIn ? 'Single models are often busy' : '',
+            choices: provider.models,
+        });
+        row.add_suffix(createButton('Load List', async () => {
+            const key = typedKey();
+            if (!key && !provider.canSignIn)
+                return 'Enter a key first.';
+            const known = provider.models.map(([id]) => id);
+            const models = await provider.fetchModels(key);
+            row.setChoices([...provider.models, ...models.filter(id => !known.includes(id)).map(id => [id, id])]);
+            const kind = provider.canSignIn ? 'free model' : 'model';
+            return `${models.length} ${kind}${models.length === 1 ? '' : 's'} available`;
+        }));
+        return row;
     }
 }

@@ -64,3 +64,10 @@ Changes made on the `auto-improve` branch, newest last. Decisions made without a
 - 17:34 The popup follows the desktop theme: dark or light, with its accent colour (your choice, instead of the fixed blue). It also changes while it is open.
 - 17:34 White one-colour icon in the top bar, like the other GNOME icons. The coloured one moved to design/ for the store page.
 - 17:46 Menus in Settings show full names, such as "Simple workplace English", instead of cutting them with "…".
+
+## 22 Dec 2026, more AI services
+- 18:21 Gemini: new models (Helium, Hydrogen, Neon, Carbon). 3.6 and 3.7 Flash are being retired, so they now use 3.8 Flash.
+- 18:21 Sign in with OpenRouter in the browser, instead of copying a key. OpenRouter is now the default service.
+- 18:21 New services: OpenAI, Claude, Groq, Mistral, and any other service with the OpenAI format, such as Ollama on your own computer.
+- 18:21 **Choice** No shared API key in the extension. The code is public, so anyone could copy the key, and all users would share one daily limit.
+- 18:28 Open question: on GNOME 48, one test run froze for a few seconds, once. 19 more runs and 200 stress rounds did not freeze, so the cause is unknown.

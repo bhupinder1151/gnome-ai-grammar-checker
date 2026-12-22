@@ -92,7 +92,7 @@ export default class GrammarCheckerExtension extends Extension {
         mainContainer.add_child(this._assistantView.actor);
 
         this._setupView = new SetupView(this._grammarService, {
-            onSaved: () => this._setSetupNeeded(false),
+            onSaved: () => this._showSheetOrSetup(),
             onOpenUrl: url => {
                 this._indicator.menu.close();
                 Gio.AppInfo.launch_default_for_uri(url, global.create_app_launch_context(0, -1));
@@ -162,7 +162,7 @@ export default class GrammarCheckerExtension extends Extension {
         const setupView = this._setupView;
         let needed = false;
         try {
-            needed = !await this._grammarService.hasKey();
+            needed = !await this._grammarService.isReady();
         } catch (error) {
             // The sheet explains it when the user asks for a correction.
             console.error('[AIGrammarChecker] Error reading the API key:', error);

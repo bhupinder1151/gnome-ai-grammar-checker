@@ -15,7 +15,7 @@ prefix=ai-grammar-checker-test-$$
 docker build -q --build-arg UBUNTU="$ubuntu" -t "$image" "$repo/tests" >/dev/null
 
 # Each part gets its own container and its own GNOME Shell.
-if [ $# -gt 0 ]; then parts=("$*"); else parts=("Settings FirstUse" "Popup Services" History "DamagedHistory SelectedText Package Errors Install RandomUse" "Robustness HistoryList" Look); fi
+if [ $# -gt 0 ]; then parts=("$*"); else parts=("Settings FirstUse" "Popup Services" History "DamagedHistory SelectedText Package Errors Install RandomUse" "Robustness HistoryList" Look "SignIn MoreServices UnsafeAddress"); fi
 
 cleanup() { for i in "${!parts[@]}"; do docker rm -f "$prefix-$i" >/dev/null 2>&1 || true; done; }
 trap cleanup EXIT

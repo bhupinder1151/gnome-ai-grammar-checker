@@ -1,27 +1,45 @@
 import Soup from 'gi://Soup?version=3.0';
 import { requestJson } from '../http.js';
 
+// Models in a service's list that cannot correct text.
+const OTHER_PURPOSE = /embed|whisper|tts|audio|realtime|live|transcri|translate|image|banana|video|omni|sora|dall|moderation|guard|ocr|voxtral|orpheus|robotics|computer|search|decision/i;
+
 /**
  * What an AI service has to provide. Prompt and reply format are shared by all
  * services (lib/prompt.js); a provider only knows how to send a prompt.
  */
 export class BaseAIProvider {
+    /** Whether signIn() gets a key without copying it. */
+    canSignIn = false;
+
     /**
-     * @param {string} id - used for the 'active-provider' setting, the keyring and the `<id>-model` setting
-     * @param {string} name - shown to the user
-     * @param {string} baseUrl
-     * @param {string} keyUrl - where the user gets a key
-     * @param {string} privacyNote - what the service may do with the text
+     * @param {object} service
+     * @param {string} service.id - used for the 'active-provider' setting, the keyring and the `<id>-model` setting
+     * @param {string} service.name - shown to the user
+     * @param {string} service.baseUrl
+     * @param {string} service.keyUrl - where the user gets a key
+     * @param {string} service.note - cost, and what the service may do with the text
+     * @param {string[][]} service.models - [ID, label] pairs that show before the full list is loaded; the first is the default
      */
-    constructor(id, name, baseUrl, keyUrl, privacyNote) {
+    constructor({ id, name, baseUrl, keyUrl, note, models }) {
         if (new.target === BaseAIProvider)
             throw new TypeError('Cannot construct BaseAIProvider instances directly');
         this.id = id;
         this.name = name;
         this.baseUrl = baseUrl;
         this.keyUrl = keyUrl;
-        this.privacyNote = privacyNote;
+        this.note = note;
+        this.models = models;
         this._session = new Soup.Session();
+    }
+
+    get defaultModel() {
+        return this.models[0][0];
+    }
+
+    /** Whether corrections can be sent, given the saved key or null. */
+    isReady(apiKey) {
+        return apiKey !== null;
     }
 
     /**
@@ -37,12 +55,23 @@ export class BaseAIProvider {
         throw new Error('testKey() must be implemented by provider');
     }
 
+    /** @returns {Promise<string[]>} IDs of the models that can correct text */
+    async fetchModels(_apiKey) {
+        throw new Error('fetchModels() must be implemented by provider');
+    }
+
+    _textModels(ids) {
+        return ids.filter(id => !OTHER_PURPOSE.test(id)).sort();
+    }
+
     async _request(method, path, options) {
         const { status, body } = await requestJson(this._session, method, this.baseUrl + path, options);
         // OpenRouter can report an error inside a 200 reply.
         if (status === 200 && body && !body.error)
             return body;
-        throw this._error(body?.error?.code ?? status, body?.error?.message ?? `HTTP ${status}`);
+        const detail = [body?.error?.message, body?.message, body?.detail].find(text => typeof text === 'string');
+        const code = body?.error?.code;
+        throw this._error(Number.isInteger(code) ? code : status, detail ?? `HTTP ${status}`);
     }
 
     _error(status, detail) {

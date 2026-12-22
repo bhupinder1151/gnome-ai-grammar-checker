@@ -1,10 +1,22 @@
-import { GeminiProvider } from './geminiProvider.js';
 import { OpenRouterProvider } from './openRouterProvider.js';
+import { GeminiProvider } from './geminiProvider.js';
+import { OpenAIProvider, GroqProvider, MistralProvider } from './chatProvider.js';
+import { ClaudeProvider } from './claudeProvider.js';
+import { CustomProvider } from './customProvider.js';
 
-/** All AI services. The first one is the default. */
+/** All AI services, in the order of the menu in Settings. The first one is the default. */
 export class AIProviderFactory {
-    constructor() {
-        this.providers = [new GeminiProvider(), new OpenRouterProvider()];
+    /** @param {Gio.Settings} settings */
+    constructor(settings) {
+        this.providers = [
+            new OpenRouterProvider(),
+            new GeminiProvider(),
+            new OpenAIProvider(),
+            new ClaudeProvider(),
+            new GroqProvider(),
+            new MistralProvider(),
+            new CustomProvider(settings),
+        ];
     }
 
     getProvider(id) {

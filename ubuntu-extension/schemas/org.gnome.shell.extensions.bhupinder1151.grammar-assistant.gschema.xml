@@ -2,21 +2,57 @@
 <schemalist gettext-domain="ai-grammar-checker@bhupinder1151.github.io">
   <schema id="org.gnome.shell.extensions.bhupinder1151.grammar-assistant" path="/org/gnome/shell/extensions/bhupinder1151/grammar-assistant/">
     <key name="active-provider" type="s">
-      <default>'gemini'</default>
+      <default>'openrouter'</default>
       <summary>Active AI Provider</summary>
-      <description>The currently selected AI provider (gemini or openrouter).</description>
+      <description>The currently selected AI provider (openrouter, gemini, openai, anthropic, groq, mistral or custom).</description>
     </key>
 
     <key name="gemini-model" type="s">
       <default>'gemini-3.5-flash-lite'</default>
       <summary>Google Gemini Model</summary>
-      <description>The Gemini model to use for grammar corrections (e.g. gemini-3.5-flash-lite, gemini-3.8-flash, gemini-3.7-flash, gemini-3.6-flash).</description>
+      <description>The Gemini model to use for grammar corrections (e.g. gemini-3.5-flash-lite or gemini-helium).</description>
     </key>
 
     <key name="openrouter-model" type="s">
       <default>'automatic'</default>
       <summary>OpenRouter Model</summary>
       <description>An OpenRouter model ID, or 'automatic' to try several free models.</description>
+    </key>
+
+    <key name="openai-model" type="s">
+      <default>'gpt-6-luna'</default>
+      <summary>OpenAI Model</summary>
+      <description>The OpenAI model to use for grammar corrections.</description>
+    </key>
+
+    <key name="anthropic-model" type="s">
+      <default>'claude-haiku-5-5'</default>
+      <summary>Claude Model</summary>
+      <description>The Claude model to use for grammar corrections.</description>
+    </key>
+
+    <key name="groq-model" type="s">
+      <default>'openai/gpt-oss-120b'</default>
+      <summary>Groq Model</summary>
+      <description>The Groq model to use for grammar corrections.</description>
+    </key>
+
+    <key name="mistral-model" type="s">
+      <default>'mistral-5-flash'</default>
+      <summary>Mistral Model</summary>
+      <description>The Mistral model to use for grammar corrections.</description>
+    </key>
+
+    <key name="custom-url" type="s">
+      <default>''</default>
+      <summary>Address of Another AI Service</summary>
+      <description>Address of a service with the OpenAI format, up to but not including /chat/completions.</description>
+    </key>
+
+    <key name="custom-model" type="s">
+      <default>''</default>
+      <summary>Model of Another AI Service</summary>
+      <description>The model to use with the service at custom-url.</description>
     </key>
 
     <key name="writing-style" type="s">

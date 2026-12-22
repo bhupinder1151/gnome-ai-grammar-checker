@@ -7,7 +7,8 @@ Corrects your English and explains your mistakes, from the top bar of your Ubunt
 - **See every change:** old words are crossed out, new words are bold.
 - **Learn from it:** short, simple reasons, another way to say it, and a tip.
 - **Works next to any app:** select text anywhere, open the popup and click **Use selected text**.
-- **Free to use:** with a free key from Google Gemini, or free models from OpenRouter.
+- **Free to use:** sign in with a free OpenRouter account, or use a free Google Gemini key.
+- **Your choice of AI:** OpenRouter, Gemini, OpenAI, Claude, Groq, Mistral, or an AI on your own computer.
 - **Private history:** saved only on your computer. You can delete it at any time.
 
 ## Install
@@ -22,15 +23,30 @@ cd gnome-ai-grammar-checker/ubuntu-extension
 
 Then log out and log in again. If the icon does not show, run `gnome-extensions enable ai-grammar-checker@bhupinder1151.github.io`.
 
-## Set up once (about 2 minutes)
+## Set up once (about 1 minute)
 
 <img src="docs/images/setup.png" alt="The first-time setup in the popup" width="400">
 
 1. Click the icon in the top bar, or press `Super+Alt+G`.
-2. Click **Get free key**, sign in and create a key.
-3. Paste the key in the popup and click **Save and start**.
+2. Click **Sign in with OpenRouter**. A free account is enough.
+3. Approve it in the browser, then open the popup again.
 
-An API key is like a password that lets this extension use the AI service with your account. It is stored encrypted in your GNOME Keyring.
+This gives the extension its own key: a password that lets it use the AI service with your account. It is stored encrypted in your GNOME Keyring. The page suggests a limit of $1 for the key; the free models cost nothing.
+
+### Other AI services
+
+Open **Settings** (the gear), choose a **Service**, click **Get Key**, paste the key and click **Save Key**.
+
+| Service | Cost |
+| :--- | :--- |
+| OpenRouter | Free models, with a daily limit (50 requests for a free account) |
+| Google Gemini | Free plan for some models, with limits |
+| Groq | Free plan, with a daily limit |
+| Mistral | See its website |
+| OpenAI, Claude | You pay for each correction |
+| Other service | Any service with the OpenAI format |
+
+**For private text,** run the AI on your own computer, for example with [Ollama](https://ollama.com). Choose **Other service**, enter the address `http://localhost:11434/v1` and the name of your model. Your text then never leaves your computer.
 
 ## Use it
 

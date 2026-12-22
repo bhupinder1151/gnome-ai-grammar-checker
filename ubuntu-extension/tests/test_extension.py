@@ -1,6 +1,6 @@
 """End-to-end tests: every test drives the installed extension in a real GNOME Shell."""
+import base64, glob, hashlib, json, os, re, shutil, stat, subprocess, sys, threading, time, unittest, urllib.error, urllib.parse, urllib.request, zipfile
 from random import Random
-import glob, json, os, re, shutil, stat, subprocess, sys, threading, time, unittest, zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 sys.path.insert(0, os.path.dirname(__file__))
@@ -18,7 +18,7 @@ REPLY = {
 
 
 class FakeAI(BaseHTTPRequestHandler):
-    """Stands in for Gemini and OpenRouter."""
+    """Stands in for all AI services."""
     requests, script, delay = [], [], 0
 
     def answer(self):
@@ -30,6 +30,8 @@ class FakeAI(BaseHTTPRequestHandler):
             status, reply = FakeAI.script.pop(0)
         elif 'generateContent' in self.path:
             status, reply = 200, {'candidates': [{'content': {'parts': [{'text': json.dumps(REPLY)}]}}]}
+        elif self.path == '/messages':
+            status, reply = 200, {'model': 'claude-test', 'stop_reason': 'end_turn', 'content': [{'type': 'thinking', 'thinking': 'x'}, {'type': 'text', 'text': json.dumps(REPLY)}]}
         else:
             status, reply = 200, {'model': 'test/model:free', 'choices': [{'message': {'content': json.dumps(REPLY)}}]}
         data = b'\n\n' + json.dumps(reply).encode()
@@ -61,6 +63,7 @@ def tearDownModule():
 class Base(unittest.TestCase):
     fake = True
     expect_errors = False
+    service = 'gemini'
 
     def setUp(self):
         FakeAI.requests, FakeAI.script, FakeAI.delay = [], [], 0
@@ -75,6 +78,7 @@ class Base(unittest.TestCase):
         if self.fake:
             shell.js(f'for (const p of T.ext._grammarService._providerFactory.providers)'
                      f' p.baseUrl = "http://127.0.0.1:{server.server_port}"; 0')
+        shell.setting('active-provider', self.service)
         self.save_key('gemini', 'gemini-key')
         self.save_key('openrouter', 'router-key')
 
@@ -321,7 +325,7 @@ class Robustness(Base):
         self.assertLess(self.view('v._sheet.get_vadjustment().value'), 5)
 
 
-class FirstUse(Base):
+class WithoutKey(Base):
     def setUp(self):
         super().setUp()
         for provider in ('gemini', 'openrouter'):
@@ -330,6 +334,8 @@ class FirstUse(Base):
     def setup(self, code):
         return shell.js(f'(v => {code})(T.ext._setupView)')
 
+
+class FirstUse(WithoutKey):
     def test_setup_leads_to_the_first_correction(self):
         self.open()
         wait(lambda: self.setup('v.actor.mapped'), 'the setup')
@@ -386,6 +392,97 @@ class FirstUse(Base):
         self.setup('(v._entry.set_text("k"), v._saveBtn.emit("clicked", 0), 0)')
         shell.disable()
         time.sleep(0.8)
+
+
+class SignIn(WithoutKey):
+    """Signing in to OpenRouter, the default service, with a browser."""
+    service = 'openrouter'
+
+    def setUp(self):
+        super().setUp()
+        self.open()
+        wait(lambda: self.setup('v.actor.mapped'), 'the setup')
+        shell.js('T.urls = []; T.ext._setupView._onOpenUrl = u => T.urls.push(u); 0')
+
+    def start(self):
+        count = shell.js('T.urls.length')
+        self.setup('(v._getBtn.emit("clicked", 0), 0)')
+        wait(lambda: shell.js('T.urls.length') > count, 'the browser to open')
+        url = urllib.parse.urlparse(shell.js('T.urls.at(-1)'))
+        self.assertEqual((url.scheme, url.netloc, url.path), ('https', 'openrouter.ai', '/auth'))
+        return {k: v[0] for k, v in urllib.parse.parse_qs(url.query).items()}
+
+    def visit(self, url, **query):
+        """What the browser does after the user has answered. Returns the page."""
+        try:
+            with urllib.request.urlopen(f'{url}?{urllib.parse.urlencode(query)}', timeout=5) as reply:
+                return reply.status, reply.read().decode()
+        except urllib.error.HTTPError as error:
+            return error.code, error.read().decode()
+
+    def key(self):
+        return shell.js_async('T.ext._grammarService._secretService.getApiKey("openrouter")')
+
+    def test_sign_in(self):
+        shell.screenshot('sign-in')
+        ask = self.start()
+        self.assertEqual(ask['code_challenge_method'], 'S256')
+        self.assertRegex(ask['callback_url'], r'^http://localhost:\d+/callback$')
+        FakeAI.script = [(200, {'key': 'signed-in-key'})]
+        status, page = self.visit(ask['callback_url'], code='the-code', state=ask['state'])
+        self.assertEqual(status, 200)
+        self.assertIn('You are signed in', page)
+        path, _, body = FakeAI.requests[-1]
+        self.assertEqual((path, body['code'], body['code_challenge_method']), ('/auth/keys', 'the-code', 'S256'))
+        digest = hashlib.sha256(body['code_verifier'].encode()).digest()
+        self.assertEqual(ask['code_challenge'], base64.urlsafe_b64encode(digest).decode().rstrip('='))
+        self.assertGreaterEqual(len(body['code_verifier']), 43)
+        wait(lambda: self.key() == 'signed-in-key', 'the key')
+        self.open()
+        wait(lambda: self.view('v.actor.mapped'), 'the sheet')
+        with self.assertRaises(OSError):
+            self.visit(ask['callback_url'], code='x', state='x')  # no longer listening
+
+    def test_answers_from_others_are_ignored(self):
+        ask = self.start()
+        for query in ({'code': 'evil'}, {'code': 'evil', 'state': 'guess'}, {'state': ask['state']}):
+            status, _ = self.visit(ask['callback_url'], **query)
+            self.assertEqual(status, 400)
+        self.assertEqual(self.visit(ask['callback_url'].replace('/callback', '/other'), code='c', state=ask['state'])[0], 404)
+        self.assertEqual(FakeAI.requests, [])
+        self.assertIsNone(self.key())
+        FakeAI.script = [(200, {'key': 'k'})]
+        self.assertEqual(self.visit(ask['callback_url'], code='c', state=ask['state'])[0], 200)
+        wait(lambda: self.key() == 'k', 'the key')
+
+    def test_refused_code(self):
+        ask = self.start()
+        FakeAI.script = [(400, {'error': {'code': 400, 'message': 'Invalid code'}})]
+        _, page = self.visit(ask['callback_url'], code='old', state=ask['state'])
+        self.assertIn('did not work', page)
+        wait(lambda: 'Invalid code' in self.setup('v._status.text'), 'the error')
+        self.assertIsNone(self.key())
+
+    def test_starting_again(self):
+        first, second = self.start(), self.start()
+        self.assertNotEqual(first['state'], second['state'])
+        self.assertNotEqual(first['code_challenge'], second['code_challenge'])
+        with self.assertRaises(OSError):
+            self.visit(first['callback_url'], code='c', state=first['state'])
+        FakeAI.script = [(200, {'key': 'k2'})]
+        self.visit(second['callback_url'], code='c', state=second['state'])
+        wait(lambda: self.key() == 'k2', 'the key')
+
+    def test_disabling_stops_listening(self):
+        ask = self.start()
+        shell.disable()
+        with self.assertRaises(OSError):
+            self.visit(ask['callback_url'], code='c', state=ask['state'])
+
+    def test_pasting_a_key_still_works(self):
+        self.setup('(v._entry.set_text("pasted"), v._saveBtn.emit("clicked", 0), 0)')
+        wait(lambda: self.view('v.actor.mapped'), 'the sheet')
+        self.assertEqual(self.key(), 'pasted')
 
 
 class SelectedText(Base):
@@ -613,6 +710,87 @@ class Services(Base):
         prompt = FakeAI.requests[0][2]['system_instruction']['parts'][0]['text']
         self.assertIn("writer's own tone", prompt)
         self.assertNotIn('"mistakes"', prompt)
+
+
+class MoreServices(Base):
+    KEYS = ('openai', 'anthropic', 'groq', 'mistral', 'custom')
+
+    def setUp(self):
+        super().setUp()
+        for service in self.KEYS:
+            self.save_key(service, f'{service}-key')
+
+    def test_openrouter_is_the_default(self):
+        shell.reset_settings()
+        time.sleep(0.2)
+        self.assertEqual(shell.js('T.ext._grammarService.provider.id'), 'openrouter')
+
+    def test_chat_services(self):
+        for service, model in (('openai', 'gpt-6-luna'), ('groq', 'openai/gpt-oss-120b'), ('mistral', 'mistral-5-flash')):
+            with self.subTest(service):
+                shell.setting('active-provider', service)
+                FakeAI.requests = []
+                self.view('(v._result && v._onClear(), 0)')
+                self.correct()
+                self.assertEqual(self.status(), '4 changes')
+                path, headers, body = FakeAI.requests[0]
+                self.assertEqual((path, headers['Authorization'], body['model']), ('/chat/completions', f'Bearer {service}-key', model))
+                self.assertEqual(body['messages'][1], {'role': 'user', 'content': TYPED})
+                self.assertNotIn('temperature', body)
+                self.assertNotIn('models', body)
+
+    def test_claude(self):
+        shell.setting('active-provider', 'anthropic')
+        self.correct()
+        self.assertEqual(self.status(), '4 changes')
+        path, headers, body = FakeAI.requests[0]
+        headers = {name.lower(): value for name, value in headers.items()}
+        self.assertEqual((path, headers['x-api-key'], headers['anthropic-version']), ('/messages', 'anthropic-key', '2023-06-01'))
+        self.assertNotIn('authorization', headers)
+        self.assertEqual((body['model'], body['messages']), ('claude-haiku-5-5', [{'role': 'user', 'content': TYPED}]))
+        self.assertIn('JSON', body['system'])
+
+    def test_own_service(self):
+        shell.setting('active-provider', 'custom')
+        self.open()
+        wait(lambda: shell.js('T.ext._setupView.actor.mapped'), 'the setup')
+        self.assertFalse(shell.js('T.ext._setupView._entry.visible'))
+        shell.js('T.ext._indicator.menu.close(); 0')
+        shell.setting('custom-url', f'http://localhost:{server.server_port}/v1/')
+        shell.setting('custom-model', 'my-model')
+        shell.js_async('T.ext._grammarService._secretService.clearApiKey("custom")')
+        self.correct()
+        self.assertEqual(self.status(), '4 changes')
+        path, headers, body = FakeAI.requests[0]
+        self.assertEqual((path, body['model']), ('/v1/chat/completions', 'my-model'))
+        self.assertNotIn('Authorization', headers)
+
+    def test_new_gemini_models(self):
+        for model, sent, level in (('gemini-helium', 'gemini-helium', 'minimal'), ('gemini-4-hydrogen', 'gemini-4-hydrogen', 'low'),
+                                   ('gemini-3.7-flash', 'gemini-3.8-flash', 'low'), ('gemini-2.5-flash', 'gemini-3.5-flash-lite', 'minimal')):
+            with self.subTest(model):
+                shell.setting('gemini-model', model)
+                FakeAI.requests = []
+                self.view('(v._result && v._onClear(), 0)')
+                self.correct()
+                path, _, body = FakeAI.requests[0]
+                self.assertEqual(path, f'/models/{sent}:generateContent')
+                self.assertEqual(body['generationConfig']['thinkingConfig'], {'thinkingLevel': level})
+                self.assertNotIn('temperature', body['generationConfig'])
+
+
+class UnsafeAddress(Base):
+    expect_errors = True
+    service = 'custom'
+
+    def test_unsafe_addresses_get_nothing(self):
+        shell.setting('custom-model', 'm')
+        self.save_key('custom', 'secret')
+        for url in ('http://example.com/v1', 'ftp://example.com', 'http://localhost.example.com/v1', 'http://localhost@example.com/v1', 'nonsense'):
+            with self.subTest(url):
+                shell.setting('custom-url', url)
+                self.correct()
+                self.assertIn('must start with https://', self.status())
 
 
 class Errors(Base):
@@ -974,7 +1152,7 @@ class Settings(Base):
              'the window to show', 10)
         time.sleep(0.5)
         shell.screenshot('settings')
-        self.js('row("Service").selected = 1; row("Writing Style").selected = 1; row("Explain My Mistakes").active = false; 0')
+        self.js('row("Service").selected = 0; row("Writing Style").selected = 1; row("Explain My Mistakes").active = false; 0')
         time.sleep(0.2)
         self.assertEqual(self.get('active-provider'), "'openrouter'")
         self.assertEqual(self.get('writing-style'), "'original'")
@@ -1011,8 +1189,8 @@ class Settings(Base):
         labels = self.js('all(Gtk.Label).map(l => l.get_text())')
         self.assertIn('Shortcut reset to <Super><Alt>g', labels)
 
-    def click(self, label, number=0):
-        self.js(f'all(Gtk.Button).filter(b => b.label === "{label}")[{number}].emit("clicked"); 0')
+    def click(self, label, service='Google Gemini'):
+        self.js(f'buttonOf("{service}", "{label}").emit("clicked"); 0')
 
     def wait_for_text(self, text):
         wait(lambda: self.js(f'all(Gtk.Label).some(l => l.get_text() === {json.dumps(text)})'), text)
@@ -1020,24 +1198,24 @@ class Settings(Base):
     def test_test_key(self):
         self.js('row("OpenRouter API Key").text = "typed-key"; 0')
         FakeAI.script = [(200, {'data': {}}), (401, {'error': {'code': 401, 'message': 'x'}})]
-        self.click('Test Key', 1)
+        self.click('Test Key', 'OpenRouter')
         self.wait_for_text('This key works. Click Save Key to use it.')
         self.assertEqual((FakeAI.requests[0][0], FakeAI.requests[0][1]['Authorization']), ('/key', 'Bearer typed-key'))
-        self.click('Test Key', 1)
+        self.click('Test Key', 'OpenRouter')
         # The new message must not wait for the old one to disappear.
         wait(lambda: self.js('all(Gtk.Label).some(l => l.get_text().startsWith("OpenRouter did not accept"))'), 'the error', 2)
 
     def test_testing_a_new_key_reminds_to_save(self):
         wait(lambda: self.js('row("OpenRouter API Key").text') == 'router-key', 'the saved key')
         FakeAI.script = [(200, {'data': {}})] * 3
-        self.click('Test Key', 1)
+        self.click('Test Key', 'OpenRouter')
         self.wait_for_text('Your OpenRouter key works.')
         self.js('row("OpenRouter API Key").text = "typed-key"; 0')
-        self.click('Test Key', 1)
+        self.click('Test Key', 'OpenRouter')
         self.wait_for_text('This key works. Click Save Key to use it.')
-        self.click('Save Key', 1)
+        self.click('Save Key', 'OpenRouter')
         self.wait_for_text('OpenRouter key saved.')
-        self.click('Test Key', 1)
+        self.click('Test Key', 'OpenRouter')
         self.wait_for_text('Your OpenRouter key works.')
 
     def test_removing_a_key(self):
@@ -1053,9 +1231,9 @@ class Settings(Base):
     def test_saved_model_that_is_not_in_the_list(self):
         shell.setting('openrouter-model', 'gone/model:free')
         FakeAI.script = [(200, {'data': [{'id': 'a/one:free'}]})]
-        self.click('Load List')
+        self.click('Load List', 'OpenRouter')
         self.wait_for_text('1 free model available')
-        self.assertEqual(self.js('all(Adw.ComboRow).filter(r => r.title === "Model")[1].selected_item.string'), 'gone/model:free')
+        self.assertEqual(self.js('modelOf("OpenRouter").selected_item.string'), 'gone/model:free')
         self.assertEqual(self.get('openrouter-model'), "'gone/model:free'")
 
     def test_load_free_models(self):
@@ -1063,15 +1241,51 @@ class Settings(Base):
         FakeAI.script = [(200, {'data': [
             {'id': 'b/two:free', **text}, {'id': 'a/one:free', **text}, {'id': '~a/latest:free', **text}, {'id': 'a/paid', **text},
             {'id': 'a/image:free', 'architecture': {'output_modalities': ['image']}}]})]
-        self.click('Load List')
+        self.click('Load List', 'OpenRouter')
         self.wait_for_text('2 free models available')
-        model = 'all(Adw.ComboRow).filter(r => r.title === "Model")[1]'
+        model = 'modelOf("OpenRouter")'
         names = self.js(f'[...Array({model}.model.get_n_items()).keys()].map(i => {model}.model.get_string(i))')
         self.assertEqual(names, ['Automatic (free)', 'a/one:free', 'b/two:free'])
         self.assertEqual(self.get('openrouter-model'), "'automatic'")
         self.js(f'{model}.selected = 2; 0')
         time.sleep(0.2)
         self.assertEqual(self.get('openrouter-model'), "'b/two:free'")
+
+    def test_only_the_chosen_service_shows(self):
+        services = ['OpenRouter', 'Google Gemini', 'OpenAI', 'Claude', 'Groq', 'Mistral', 'Other service']
+        for number, service in enumerate(services):
+            self.js(f'row("Service").selected = {number}; 0')
+            time.sleep(0.1)
+            self.assertEqual([name for name in services if self.js(f'group("{name}").visible')], [service])
+        shell.screenshot('settings-other')
+
+    def test_sign_in_from_settings(self):
+        self.js('globalThis.urls = []; Gtk.UriLauncher.prototype.launch = function () { urls.push(this.uri); }; 0')
+        self.click('Sign in', 'OpenRouter')
+        wait(lambda: self.js('urls.length'), 'the browser to open')
+        ask = urllib.parse.parse_qs(urllib.parse.urlparse(self.js('urls[0]')).query)
+        FakeAI.script = [(200, {'key': 'from-settings'})]
+        urllib.request.urlopen(f'{ask["callback_url"][0]}?code=c&state={ask["state"][0]}', timeout=5).read()
+        self.wait_for_text('You are signed in to OpenRouter.')
+        self.assertEqual(self.js('row("OpenRouter API Key").text'), 'from-settings')
+        self.assertEqual(shell.js_async('T.ext._grammarService._secretService.getApiKey("openrouter")'), 'from-settings')
+
+    def test_load_models_of_other_services(self):
+        for service, reply, expected in (
+            ('Groq', {'data': [{'id': 'whisper-large-v3'}, {'id': 'qwen/qwen3.8-27b'}]}, 'qwen/qwen3.8-27b'),
+            ('Google Gemini', {'models': [
+                {'name': 'models/gemini-next', 'supportedGenerationMethods': ['generateContent']},
+                {'name': 'models/gemini-next-pro', 'supportedGenerationMethods': ['generateContent']},
+                {'name': 'models/gemini-next-tts', 'supportedGenerationMethods': ['generateContent']},
+                {'name': 'models/embedding-1', 'supportedGenerationMethods': ['embedContent']}]}, 'gemini-next'),
+        ):
+            FakeAI.script = [(200, reply)]
+            self.js(f'row("{service} API Key").text = "k"; 0')
+            self.click('Load List', service)
+            self.wait_for_text('1 model available' if service == 'Groq' else '2 models available')
+            names = self.js(f'(m => [...Array(m.get_n_items()).keys()].map(i => m.get_string(i)))(modelOf("{service}").model)')
+            self.assertIn(expected, names)
+            self.assertFalse([n for n in names if 'whisper' in n or 'tts' in n or 'embedding' in n], names)
 
     def test_history_limit(self):
         self.js('row("Corrections to Keep").value = 25; 0')
@@ -1099,7 +1313,7 @@ class Settings(Base):
         wait(lambda: self.js('row("OpenRouter API Key").text') == 'router-key', 'the saved key')
         self.assertEqual(self.js('row("Google Gemini API Key").text'), 'gemini-key')
         self.js('row("OpenRouter API Key").text = " new-key "; '
-                'all(Gtk.Button).filter(b => b.label === "Save Key")[1].emit("clicked"); 0')
+                'buttonOf("OpenRouter", "Save Key").emit("clicked"); 0')
         read = lambda p: shell.js_async(f'T.ext._grammarService._secretService.getApiKey("{p}")')
         wait(lambda: read('openrouter') == 'new-key', 'the new key')
         self.assertEqual(read('gemini'), 'gemini-key')

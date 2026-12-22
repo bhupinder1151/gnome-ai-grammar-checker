@@ -8,7 +8,7 @@ export class GrammarService {
     constructor(settings) {
         this._settings = settings;
         this._secretService = new SecretService();
-        this._providerFactory = new AIProviderFactory();
+        this._providerFactory = new AIProviderFactory(settings);
         this.historyService = new HistoryService(() => settings.get_int('history-max-items'));
     }
 
@@ -16,9 +16,16 @@ export class GrammarService {
         return this._providerFactory.getProvider(this._settings.get_string('active-provider'));
     }
 
-    /** Whether the chosen service has a saved key. */
-    async hasKey() {
-        return await this._secretService.getApiKey(this.provider.id) !== null;
+    /** Whether the chosen service can be used, which usually takes a key. */
+    async isReady() {
+        const { provider } = this;
+        return provider.isReady(await this._secretService.getApiKey(provider.id));
+    }
+
+    /** Gets a key for the chosen service in the browser, and saves it. */
+    async signIn(openUrl, cancellable) {
+        const { provider } = this;
+        await this._secretService.saveApiKey(provider.id, await provider.signIn(openUrl, cancellable));
     }
 
     /** Saves a key for the chosen service, unless the service says it is wrong. */
@@ -43,8 +50,11 @@ export class GrammarService {
         } catch (error) {
             throw new Error(`Could not read your API key from the keyring. (${error.message})`);
         }
-        if (!apiKey)
-            throw new Error(`Add your ${provider.name} API key in Settings first.`);
+        if (!provider.isReady(apiKey)) {
+            throw new Error(provider.keyUrl
+                ? `Add your ${provider.name} API key in Settings first.`
+                : 'Add the address and model of your AI service in Settings first.');
+        }
 
         const prompt = buildPrompt({
             style: this._settings.get_string('writing-style'),

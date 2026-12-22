@@ -30,6 +30,9 @@ Object.assign(globalThis, {
     Adw, Gdk, Gtk,
     all: type => [...descendants(globalThis.win)].filter(widget => widget instanceof type),
     row: title => globalThis.all(Adw.PreferencesRow).find(row => row.title === title),
+    group: title => globalThis.all(Adw.PreferencesGroup).find(group => group.title === title),
+    buttonOf: (service, label) => [...descendants(globalThis.group(service))].find(w => w instanceof Gtk.Button && w.label === label),
+    modelOf: service => [...descendants(globalThis.group(service))].find(w => w instanceof Adw.ComboRow),
     buttonIn: title => [...descendants(globalThis.row(title))].find(widget => widget instanceof Gtk.Button),
 });
 

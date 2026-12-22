@@ -3,7 +3,7 @@ import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import Pango from 'gi://Pango';
 
-/** Shown instead of the sheet until the chosen AI service has a key. */
+/** Shown instead of the sheet until the chosen AI service can be used. */
 export class SetupView {
     /**
      * @param {GrammarService} grammarService
@@ -15,21 +15,29 @@ export class SetupView {
     constructor(grammarService, { onSaved, onOpenUrl, onOpenSettings }) {
         this._grammarService = grammarService;
         this._onSaved = onSaved;
-        this._cancellable = null; // set while a key is checked
+        this._onOpenUrl = onOpenUrl;
+        this._cancellable = null; // set while a key is checked, or while waiting for the browser
+        this._saving = false;
 
         this.actor = new St.BoxLayout({ vertical: true, style_class: 'gnex-view', x_expand: true, visible: false });
         const card = new St.BoxLayout({ vertical: true, style_class: 'gnex-setup', x_expand: true });
         this.actor.add_child(card);
 
         this._title = this._addLabel(card, 'gnex-setup-title');
-        this._addLabel(card, 'gnex-note', 'You need a free key once. It takes about 2 minutes.');
-
-        this._stepOne = this._addLabel(card, 'gnex-note');
-        this._getBtn = this._createButton('Get free key', 'button gnex-sheet-btn', () => onOpenUrl(this._grammarService.provider.keyUrl));
+        this._intro = this._addLabel(card, 'gnex-note');
+        this._getBtn = this._createButton('', 'button gnex-sheet-btn', () => {
+            const { provider } = this._grammarService;
+            if (provider.canSignIn)
+                this._signIn();
+            else if (provider.keyUrl)
+                this._onOpenUrl(provider.keyUrl);
+            else
+                onOpenSettings();
+        });
         this._getBtn.x_align = Clutter.ActorAlign.START;
         card.add_child(this._getBtn);
 
-        this._addLabel(card, 'gnex-note', '2. Copy the key and paste it here.');
+        this._pasteLabel = this._addLabel(card, 'gnex-note');
         this._entry = new St.PasswordEntry({
             hint_text: 'Paste your key',
             accessible_name: 'API key',
@@ -39,7 +47,7 @@ export class SetupView {
         });
         this._entry.clutter_text.connect('activate', () => this._save());
         card.add_child(this._entry);
-        this._privacy = this._addLabel(card, 'gnex-setup-privacy');
+        this._note = this._addLabel(card, 'gnex-setup-privacy');
 
         this._status = this._addLabel(this.actor, 'gnex-status');
 
@@ -71,42 +79,78 @@ export class SetupView {
 
     /** Shows the texts for the service chosen in Settings. */
     refresh() {
-        const { name, privacyNote } = this._grammarService.provider;
-        this._title.text = `Connect ${name}`;
-        this._stepOne.text = `1. Sign in to ${name} and create a key.`;
-        this._privacy.text = privacyNote;
+        const { name, note, keyUrl, canSignIn } = this._grammarService.provider;
+        const usesKey = keyUrl !== '';
+        if (canSignIn) {
+            this._title.text = `Connect ${name}`;
+            this._intro.text = 'Sign in once to get your own key. A free account is enough.';
+            this._getBtn.label = `Sign in with ${name}`;
+            this._pasteLabel.text = 'Or paste a key you already have:';
+        } else if (usesKey) {
+            this._title.text = `Connect ${name}`;
+            this._intro.text = `1. Sign in to ${name} and create a key. It takes about 2 minutes.`;
+            this._getBtn.label = 'Get key';
+            this._pasteLabel.text = '2. Copy the key and paste it here.';
+        } else {
+            this._title.text = 'Connect your own AI service';
+            this._intro.text = 'Add its address and model in Settings.';
+            this._getBtn.label = 'Open Settings';
+        }
+        for (const actor of [this._pasteLabel, this._entry, this._saveBtn])
+            actor.visible = usesKey;
+        // The main step gets the accent colour.
+        this._getBtn.style_class = canSignIn ? 'button default gnex-btn-main' : 'button gnex-sheet-btn';
+        this._saveBtn.style_class = canSignIn ? 'button gnex-btn' : 'button default gnex-btn-main';
+        this._note.text = note;
         if (!this._cancellable)
-            this._setStatus('Your key is saved encrypted on this computer.');
+            this._setStatus(usesKey ? 'Your key is saved encrypted on this computer.' : '');
     }
 
     focusInput() {
-        this._entry.grab_key_focus();
+        (this._entry.visible && !this._grammarService.provider.canSignIn ? this._entry : this._getBtn).grab_key_focus();
+    }
+
+    /** Runs one task at a time. A new one ends a sign-in that is still waiting for the browser. */
+    async _run(status, task) {
+        this._cancellable?.cancel();
+        const cancellable = new Gio.Cancellable();
+        this._cancellable = cancellable;
+        this._setStatus(status);
+        let failure = null;
+        try {
+            await task(cancellable);
+        } catch (error) {
+            failure = error;
+        }
+        if (cancellable.is_cancelled())
+            return;
+        this._cancellable = null;
+        if (failure) {
+            this._setStatus(failure.message, true);
+        } else {
+            this._entry.text = '';
+            this._onSaved();
+        }
+    }
+
+    _signIn() {
+        if (this._saving)
+            return;
+        this._run('Waiting for your answer in the browser…',
+            cancellable => this._grammarService.signIn(this._onOpenUrl, cancellable));
     }
 
     async _save() {
-        if (this._cancellable)
+        if (this._saving)
             return;
         const key = this._entry.text.trim();
         if (!key) {
             this._setStatus('Paste your key first.', true);
             return;
         }
-
-        const cancellable = new Gio.Cancellable();
-        this._cancellable = cancellable;
-        this._setStatus('Checking your key…');
-        try {
-            await this._grammarService.saveKey(key, cancellable);
-            if (cancellable.is_cancelled())
-                return;
-            this._entry.text = '';
-            this._onSaved();
-        } catch (error) {
-            if (cancellable.is_cancelled())
-                return;
-            this._setStatus(error.message, true);
-        }
-        this._cancellable = null;
+        this._saving = true;
+        await this._run('Checking your key…', cancellable => this._grammarService.saveKey(key, cancellable));
+        this._saving = false;
     }
 
     destroy() {
