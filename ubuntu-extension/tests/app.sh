@@ -7,7 +7,8 @@
 # Needs an X11 display (or Xwayland).
 set -euo pipefail
 repo=$(cd "$(dirname "$0")/.." && pwd)
-image=ai-grammar-checker-test:24.04
+ubuntu=24.04  # newer versions cannot open the desktop in a window like this
+image=ai-grammar-checker-test:$ubuntu
 docker build -q -t "$image" "$repo/tests" >/dev/null
 
 # Lets the container open a window. The copy is needed because the user inside

@@ -1,6 +1,10 @@
-# Ubuntu 24.04 ships GNOME Shell 46, 25.04 has 48, 25.10 has 49 and 26.04 has 50.
+# Ubuntu 24.04 ships GNOME Shell 46, 24.10 has 47, 25.04 has 48, 25.10 has 49 and 26.04 has 50.
 ARG UBUNTU=24.04
 FROM ubuntu:$UBUNTU
+
+# 24.10 has moved to the archive.
+ARG UBUNTU
+RUN if [ "$UBUNTU" = 24.10 ]; then sed -i -E 's#(archive|security)\.ubuntu\.com#old-releases.ubuntu.com#' /etc/apt/sources.list.d/*; fi
 
 ENV DEBIAN_FRONTEND=noninteractive LANG=C.UTF-8
 RUN apt-get update && apt-get install -y --no-install-recommends \

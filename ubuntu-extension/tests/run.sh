@@ -2,14 +2,17 @@
 # Runs all tests inside Docker. Nothing is installed on this machine.
 #   ./tests/run.sh                        run everything, in parallel containers
 #   ./tests/run.sh Popup                  run one group (or Group.test_name)
+#   UBUNTU=26.04 ./tests/run.sh           use a newer GNOME: 24.10 has 47, 25.04 has 48, 25.10 has 49, 26.04 has 50
 #   OPENROUTER_API_KEY=... ./tests/run.sh Live    ask a real free model
 set -euo pipefail
 repo=$(cd "$(dirname "$0")/.." && pwd)
-image=ai-grammar-checker-test:24.04
+ubuntu=${UBUNTU:-24.04}
+image=ai-grammar-checker-test:$ubuntu
 output=$repo/tests/output
+[ "$ubuntu" = 24.04 ] || output=$output-$ubuntu
 prefix=ai-grammar-checker-test-$$
 
-docker build -q -t "$image" "$repo/tests" >/dev/null
+docker build -q --build-arg UBUNTU="$ubuntu" -t "$image" "$repo/tests" >/dev/null
 
 # Each part gets its own container and its own GNOME Shell.
 if [ $# -gt 0 ]; then parts=("$*"); else parts=("Settings FirstUse" "Popup Services" History "DamagedHistory SelectedText Package Errors Install RandomUse" "Robustness HistoryList"); fi

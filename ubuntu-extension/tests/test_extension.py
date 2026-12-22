@@ -994,7 +994,7 @@ class Settings(Base):
 class Package(unittest.TestCase):
     def test_contains_exactly_the_extension(self):
         build = f'{HOME}/build'
-        shutil.copytree('/src', build, ignore=shutil.ignore_patterns('output', '*.zip'))
+        shutil.copytree('/src', build, ignore=shutil.ignore_patterns('output*', '*.zip'))
         self.addCleanup(shutil.rmtree, build)
         # pack.sh only uses unzip to print a list, and it is not in the image.
         os.symlink('/bin/true', f'{build}/unzip')
@@ -1029,7 +1029,7 @@ class Install(unittest.TestCase):
 
     def setUp(self):
         self.root = f'{HOME}/install-test'
-        shutil.copytree('/src', f'{self.root}/src', ignore=shutil.ignore_patterns('output', '*.zip'))
+        shutil.copytree('/src', f'{self.root}/src', ignore=shutil.ignore_patterns('output*', '*.zip'))
         self.addCleanup(shutil.rmtree, self.root)
         self.target = f'{self.root}/home/.local/share/gnome-shell/extensions/{UUID}'
 

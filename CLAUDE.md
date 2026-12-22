@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Repository
 
-AI Grammar Checker is planned as a monorepo (see `agents.md`), but only `ubuntu-extension/` exists so far: a GNOME Shell 46 extension for Ubuntu 24.04, written in GJS with ES modules. The `website/`, `app/` and root `README.md` mentioned in `agents.md` have not been created.
+AI Grammar Checker is planned as a monorepo (see `agents.md`), but only `ubuntu-extension/` exists so far: an extension for GNOME Shell 46 and newer, written in GJS with ES modules. The `website/` and `app/` mentioned in `agents.md` have not been created. The public repo is `bhupinder1151/gnome-ai-grammar-checker`; the user README is in the root.
 
 Project rules from `agents.md`: never hardcode or log API keys, keep history strictly local, and keep API calls, UI rendering and storage in separate modules.
 
@@ -18,6 +18,7 @@ Run from `ubuntu-extension/`. There is no package manager or linter. End-to-end 
 
 ./tests/run.sh                  # all tests; logs and screenshots in tests/output
 ./tests/run.sh Popup.test_cancel   # one group or one test
+UBUNTU=26.04 ./tests/run.sh     # a newer GNOME (24.10: 47, 25.04: 48, 25.10: 49, 26.04: 50)
 MONKEY_SEED=5 ./tests/run.sh RandomUse   # press random buttons in another order
 OPENROUTER_API_KEY=... ./tests/run.sh Live   # ask a real free model
 gjs -m tests/markup.test.js     # JS tests without Docker (also prompt and http)
@@ -32,6 +33,7 @@ journalctl /usr/bin/gnome-shell -f -o cat | grep -iE "grammar|gemini"
 - **`reload.sh` does not pick up JS changes to already loaded modules.** GNOME Shell loads `extension.js` with a plain `import(uri)`, which is cached for the life of the shell process. CSS changes do apply. For changes to `extension.js`, `lib/` or `ui/`, restart the shell: `Alt+F2`, `r` on X11, or log out and in on Wayland.
 - A first install under a new UUID also needs a shell restart before `gnome-extensions enable` can find it.
 - `*.zip` and `schemas/gschemas.compiled` are generated and gitignored. `grammar-assistant@…zip` is from an older UUID; the current one is `ai-grammar-checker@…`.
+- The schema ID, keyring schema and data folder still say `grammar-assistant`, so that keys and history from older versions carry over. Do not rename them.
 
 ## Architecture
 
@@ -50,6 +52,8 @@ Views are plain classes exposing an `actor` property, not GObject subclasses.
 
 - **Reply format**: `lib/prompt.js` holds both the JSON format asked for and `parseReply`, which reads it. All providers share it. `notes` (mistakes, alternatives, tip) is saved in history; entries from older versions do not have it.
 - **Marks**: the changes shown come from `diffTexts` in `lib/markup.js`, which compares the typed and corrected text, not from the AI's `mistakes` list, so the two can differ. Mark colours are constants there because Pango markup cannot use `stylesheet.css`; keep them in step with the palette listed at the top of that file.
+- **Setup**: when the popup opens, `extension.js` asks `GrammarService.hasKey` and shows `SetupView` instead of the sheet if the chosen service has no key. `saveKey` rejects a key only if the error has `badKey`.
+- **Selected text** is read only in `AssistantView._onPaste`, on a click. The store forbids a default shortcut that reads the clipboard, so do not read it when the popup opens.
 - **Late replies**: `AssistantView` cancels its `Gio.Cancellable` on Cancel, when a history entry is opened, and on destroy. Check it after every `await` before touching widgets.
 - **Provider IDs** are used for the `active-provider` value, the `<id>-model` setting and the keyring attribute. `DEVELOPER_GUIDE.md` lists the steps for adding one.
 - **OpenRouter**: "Automatic" sends a chain of free models, because single ones are often rate-limited. Reasoning is turned off, since it takes replies from about 5 seconds to 40; models that require it are retried with it on.
@@ -58,7 +62,7 @@ Views are plain classes exposing an `actor` property, not GObject subclasses.
 - **Screen lock** disables extensions, so `disable()` keeps the sheet's `state` in memory and `_buildMenu` restores it.
 - **Focus**: only take keyboard focus while the actor is mapped. Otherwise a late reply takes the keyboard from the app in use. When a focused actor is destroyed or hidden, move the focus on.
 
-### GNOME 46 constraints
+### GNOME constraints
 
 - GNOME 45 is not supported: its `St.ScrollView` has no `get_vadjustment()`, and nothing here has been tested on it.
 - `St.ScrollView` needs a scrollable child set with `set_child()`, not `add_child()`. This is why the entry and result sit in an `St.BoxLayout`. Wrapped text does not report its full height there, so `_queueFit` sets it by hand.

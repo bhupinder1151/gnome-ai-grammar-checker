@@ -39,6 +39,7 @@ ubuntu-extension/
 ├── schemas/
 │   └── org.gnome.shell.extensions.bhupinder1151.grammar-assistant.gschema.xml
 └── ui/
+    ├── setupView.js        # First-time setup, shown until there is a key
     ├── assistantView.js    # The sheet: writing and marked-up result
     └── historyView.js      # Browse past queries, copy old results, delete items
 ```
@@ -120,7 +121,7 @@ gjs -m tests/markup.test.js
 - **Services**: `lib/providers/`. A provider only knows how to send a prompt and test a key.
 
 To add a service:
-1. Create a subclass of `BaseAIProvider` with `complete()` and `testKey()`.
+1. Create a subclass of `BaseAIProvider` with `complete()` and `testKey()`, a page to get a key and a privacy note.
 2. Add it to the list in `lib/providers/providerFactory.js`.
 3. Add a `<id>-model` key to the schema.
 4. Add its group in `prefs.js` with `_createProviderGroup`.
@@ -130,7 +131,7 @@ To add a service:
 ## How to Test Edits
 
 ### In Docker
-`./tests/run.sh` runs every test in a real GNOME Shell, and `./tests/app.sh` opens the extension in a window. Both use your current code, and neither installs anything. The parts of `lib/` that do not need GNOME Shell also have quick tests: `gjs -m tests/markup.test.js`, `prompt.test.js` and `http.test.js`.
+`./tests/run.sh` runs every test in a real GNOME Shell 46 (`UBUNTU=26.04 ./tests/run.sh` uses GNOME 50; the versions are listed in `tests/Dockerfile`), and `./tests/app.sh` opens the extension in a window. Both use your current code, and neither installs anything. The parts of `lib/` that do not need GNOME Shell also have quick tests: `gjs -m tests/markup.test.js`, `prompt.test.js` and `http.test.js`.
 
 ### On Your Own Desktop
 ```bash

@@ -11,4 +11,4 @@ schemas/gschemas.compiled
 *~
 
 # Test logs and screenshots
-tests/output/
+tests/output*/
