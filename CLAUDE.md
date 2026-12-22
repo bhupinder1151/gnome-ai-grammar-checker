@@ -4,13 +4,13 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Repository
 
-AI Grammar Checker is planned as a monorepo (see `agents.md`), but only `ubuntu-extension/` exists so far: an extension for GNOME Shell 46 and newer, written in GJS with ES modules. The `website/` and `app/` mentioned in `agents.md` have not been created. The public repo is `bhupinder1151/gnome-ai-grammar-checker`; the user README is in the root.
+AI Grammar Checker is an extension for GNOME Shell 46 and newer, written in GJS with ES modules. The public repo is `bhupinder1151/gnome-ai-grammar-checker`; `README.md` is for users. A website or app, if they ever come, get their own repos.
 
-Project rules from `agents.md`: never hardcode or log API keys, keep history strictly local, and keep API calls, UI rendering and storage in separate modules.
+Project rules: never hardcode or log API keys, keep history strictly local, and keep API calls, UI rendering and storage in separate modules.
 
 ## Commands
 
-Run from `ubuntu-extension/`. There is no package manager or linter. End-to-end tests drive the extension in a headless GNOME Shell inside Docker, with a fake AI server and a real keyring.
+There is no package manager or linter. End-to-end tests drive the extension in a headless GNOME Shell inside Docker, with a fake AI server and a real keyring.
 
 ```bash
 ./install.sh   # compile schemas, copy to ~/.local/share/gnome-shell/extensions/<UUID>, enable
@@ -18,7 +18,7 @@ Run from `ubuntu-extension/`. There is no package manager or linter. End-to-end 
 
 ./tests/run.sh                  # all tests; logs and screenshots in tests/output
 ./tests/run.sh Popup.test_cancel   # one group or one test
-UBUNTU=26.04 ./tests/run.sh     # a newer GNOME (24.10: 47, 25.04: 48, 25.10: 49, 26.04: 50)
+UBUNTU=26.04 ./tests/run.sh     # a newer GNOME (24.10: 47, 25.04: 48, 25.10: 49, 26.04: 50, 26.10: 51)
 MONKEY_SEED=5 ./tests/run.sh RandomUse   # press random buttons in another order
 OPENROUTER_API_KEY=... ./tests/run.sh Live   # ask a real free model
 gjs -m tests/markup.test.js     # JS tests without Docker (also prompt and http)
@@ -69,10 +69,12 @@ Views are plain classes exposing an `actor` property, not GObject subclasses.
 
 ### GNOME constraints
 
+- GNOME 51 removed `vertical` from `St.BoxLayout`, and 46 and 47 do not know `orientation`. Use `createVerticalBox` from `ui/verticalBox.js`.
+- `tests/run.sh` finds the test groups itself: every `class` in `tests/test_extension.py` with tests in it, except `Live`.
 - GNOME 45 is not supported: its `St.ScrollView` has no `get_vadjustment()`, and nothing here has been tested on it.
 - `St.ScrollView` needs a scrollable child set with `set_child()`, not `add_child()`. This is why the entry and result sit in an `St.BoxLayout`. Wrapped text does not report its full height there, so `_queueFit` sets it by hand.
 - `disable()` must undo everything `enable()` does: keybinding, signals, timeouts and actors. This is required for extensions.gnome.org review, as is making network calls only on explicit user action.
 
 ## Existing docs
 
-`ubuntu-extension/DEVELOPER_GUIDE.md` maps UI elements to the code and CSS that control them. `ARCHITECTURE_AND_PRD.md` and `GEMINI_API_GUIDE.md` are original design documents; their interfaces, paths and prompt differ from the implementation.
+`DEVELOPER_GUIDE.md` maps UI elements to the code and CSS that control them. `BASICS.md` introduces GNOME extensions. `docs/superpowers/` holds dated plans, which are not kept up to date.

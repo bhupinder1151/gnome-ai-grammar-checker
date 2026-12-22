@@ -6,6 +6,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 sys.path.insert(0, os.path.dirname(__file__))
 from shell import EXT_DIR, HISTORY, HOME, OUTPUT, SCHEMA, UUID, Shell, wait
 
+NOT_SOURCE = shutil.ignore_patterns('output*', '*.zip', '.git', 'temp*')
 shell = None
 TYPED = 'I have did the changes but it dont <work> & fail.'
 REPLY = {
@@ -286,7 +287,9 @@ class Robustness(Base):
     def test_nothing_is_left_after_many_restarts(self):
         def count():
             shell.js('imports.system.gc(); 0')
-            return shell.js('(() => { let n = 0; const walk = a => { n++; a.get_children().forEach(walk); }; walk(global.stage); return n; })()')
+            return shell.js('(() => { let n = 0; const walk = a => { n++; a.get_children().forEach(walk); };'
+                            # GNOME fills its app grid some time after it starts.
+                            ' walk(global.stage); n -= (() => { const all = n; n = 0; walk(T.Main.layoutManager.overviewGroup); const grid = n; n = all; return grid; })(); return n; })()')
 
         def cycle(times):
             for _ in range(times):
@@ -1322,13 +1325,15 @@ class Settings(Base):
 class Package(unittest.TestCase):
     def test_contains_exactly_the_extension(self):
         build = f'{HOME}/build'
-        shutil.copytree('/src', build, ignore=shutil.ignore_patterns('output*', '*.zip'))
+        shutil.copytree('/src', build, ignore=NOT_SOURCE)
         self.addCleanup(shutil.rmtree, build)
         # pack.sh only uses unzip to print a list, and it is not in the image.
-        os.symlink('/bin/true', f'{build}/unzip')
+        with open(f'{build}/unzip', 'w') as f:
+            f.write('#!/bin/sh\n')
+        os.chmod(f.name, 0o755)
         subprocess.run(['bash', 'pack.sh'], cwd=build, check=True, stdout=subprocess.DEVNULL,
                        env={**os.environ, 'PATH': f'{build}:{os.environ["PATH"]}'})
-        expected = {'metadata.json', 'extension.js', 'prefs.js', 'stylesheet.css', f'schemas/{SCHEMA}.gschema.xml'}
+        expected = {'metadata.json', 'extension.js', 'prefs.js', 'stylesheet.css', 'LICENSE', f'schemas/{SCHEMA}.gschema.xml'}
         for folder in ('lib', 'ui', 'icons'):
             expected |= {os.path.relpath(os.path.join(d, f), '/src') for d, _, files in os.walk(f'/src/{folder}') for f in files}
         with zipfile.ZipFile(f'{build}/{UUID}.shell-extension.zip') as package:
@@ -1344,7 +1349,10 @@ class Package(unittest.TestCase):
         self.assertIn('clipboard', metadata['description'])
         for icon in os.listdir('/src/icons'):
             self.assertTrue(any(icon in text for text in code.values()), f'{icon} is not used')
+        self.assertIn('51', metadata['shell-version'])
         for name, text in code.items():
+            if not name.endswith('verticalBox.js'):
+                self.assertNotIn('vertical: true', text, f'{name}: GNOME 51 removed it, use createVerticalBox')
             imports = re.findall(r"from 'gi://(\w+)", text)
             forbidden = {'Clutter', 'Meta', 'St', 'Shell'} if name.endswith('prefs.js') else {'Gtk', 'Gdk', 'Adw'}
             if '/lib/' in name:
@@ -1357,7 +1365,7 @@ class Install(unittest.TestCase):
 
     def setUp(self):
         self.root = f'{HOME}/install-test'
-        shutil.copytree('/src', f'{self.root}/src', ignore=shutil.ignore_patterns('output*', '*.zip'))
+        shutil.copytree('/src', f'{self.root}/src', ignore=NOT_SOURCE)
         self.addCleanup(shutil.rmtree, self.root)
         self.target = f'{self.root}/home/.local/share/gnome-shell/extensions/{UUID}'
 
@@ -1377,7 +1385,7 @@ class Install(unittest.TestCase):
         done = self.run_script('install.sh')
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual(sorted(os.listdir(f'{self.target}/lib')), sorted(os.listdir('/src/lib')))
-        for name in ('metadata.json', 'extension.js', 'prefs.js', 'stylesheet.css', 'ui', 'icons', 'schemas/gschemas.compiled'):
+        for name in ('metadata.json', 'extension.js', 'prefs.js', 'stylesheet.css', 'LICENSE', 'ui', 'icons', 'schemas/gschemas.compiled'):
             self.assertTrue(os.path.exists(f'{self.target}/{name}'), name)
         self.assertFalse(os.path.exists(f'{self.target}/tests'))
 
@@ -1428,7 +1436,7 @@ class Live(Base):
         entry = self.history()[0]
         print(json.dumps(entry, indent=1, ensure_ascii=False), flush=True)
         self.assertTrue(entry['notes']['mistakes'])
-        models = shell.js_async('T.ext._grammarService.provider.fetchFreeModels()', timeout=20)
+        models = shell.js_async('T.ext._grammarService.provider.fetchModels()', timeout=20)
         print(len(models), 'free models', flush=True)
         self.assertTrue(models)
         shell.js_async(f'T.ext._grammarService.provider.testKey({json.dumps(os.environ["OPENROUTER_API_KEY"])})', timeout=20)

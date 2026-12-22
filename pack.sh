@@ -22,6 +22,7 @@ gnome-extensions pack \
     --extra-source=ui \
     --extra-source=icons \
     --extra-source=stylesheet.css \
+    --extra-source=LICENSE \
     --force
 
 ZIP_FILE="${SCRIPT_DIR}/${UUID}.shell-extension.zip"

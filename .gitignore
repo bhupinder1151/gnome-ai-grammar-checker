@@ -8,3 +8,18 @@ temporay-files/
 *.key
 
 __pycache__/
+
+# Compiled GSettings schemas
+schemas/gschemas.compiled
+
+# Distribution zip packages
+*.shell-extension.zip
+*.zip
+
+# OS & Editor artifacts
+.DS_Store
+*.swp
+*~
+
+# Test logs and screenshots
+tests/output*/

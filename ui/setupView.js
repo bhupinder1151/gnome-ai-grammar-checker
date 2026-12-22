@@ -3,6 +3,8 @@ import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import Pango from 'gi://Pango';
 
+import { createVerticalBox } from './verticalBox.js';
+
 /** Shown instead of the sheet until the chosen AI service can be used. */
 export class SetupView {
     /**
@@ -19,8 +21,8 @@ export class SetupView {
         this._cancellable = null; // set while a key is checked, or while waiting for the browser
         this._saving = false;
 
-        this.actor = new St.BoxLayout({ vertical: true, style_class: 'gnex-view', x_expand: true, visible: false });
-        const card = new St.BoxLayout({ vertical: true, style_class: 'gnex-setup', x_expand: true });
+        this.actor = createVerticalBox({ style_class: 'gnex-view', x_expand: true, visible: false });
+        const card = createVerticalBox({ style_class: 'gnex-setup', x_expand: true });
         this.actor.add_child(card);
 
         this._title = this._addLabel(card, 'gnex-setup-title');

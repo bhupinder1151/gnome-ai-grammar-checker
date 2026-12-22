@@ -6,6 +6,7 @@ import Pango from 'gi://Pango';
 import { ensureActorVisibleInScrollView } from 'resource:///org/gnome/shell/misc/animationUtils.js';
 
 import { diffTexts, countChanges, toPangoMarkup, mistakeMarkup, escapeMarkup, REMOVED_COLOR } from '../lib/markup.js';
+import { createVerticalBox } from './verticalBox.js';
 
 /**
  * One sheet of paper with two states: writing (the entry) and result (the
@@ -26,8 +27,7 @@ export class AssistantView {
         this._resetCopyTimeoutId = null;
         this._fitIdleId = null;
 
-        this.actor = new St.BoxLayout({
-            vertical: true,
+        this.actor = createVerticalBox({
             style_class: 'gnex-view',
             x_expand: true,
         });
@@ -49,7 +49,7 @@ export class AssistantView {
         this._sheet.set_overlay_scrollbars(false);
 
         // St.ScrollView needs a scrollable child, so the entry and result sit in a box.
-        this._page = new St.BoxLayout({ vertical: true, x_expand: true });
+        this._page = createVerticalBox({ x_expand: true });
         this._page.connect('notify::width', () => this._queueFit());
 
         this._entry = new St.Entry({
@@ -104,7 +104,7 @@ export class AssistantView {
 
         this._page.add_child(this._entry);
         this._page.add_child(this._resultLabel);
-        this._notes = new St.BoxLayout({ vertical: true, style_class: 'gnex-notes', x_expand: true, visible: false });
+        this._notes = createVerticalBox({ style_class: 'gnex-notes', x_expand: true, visible: false });
         this._page.add_child(this._notes);
         // Heights cannot be measured while the popup is closed.
         this._page.connect('notify::mapped', () => {

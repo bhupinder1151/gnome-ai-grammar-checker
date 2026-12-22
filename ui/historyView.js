@@ -4,6 +4,8 @@ import GLib from 'gi://GLib';
 import Pango from 'gi://Pango';
 import { ensureActorVisibleInScrollView } from 'resource:///org/gnome/shell/misc/animationUtils.js';
 
+import { createVerticalBox } from './verticalBox.js';
+
 const DOUBLE_CLICK_MS = 400;
 const PAGE_SIZE = 50;
 
@@ -27,8 +29,7 @@ export class HistoryView {
         this._confirmTimeoutId = null; // set while 'Clear all' waits for a second click
         this._destroyed = false;
 
-        this.actor = new St.BoxLayout({
-            vertical: true,
+        this.actor = createVerticalBox({
             style_class: 'gnex-view',
             x_expand: true,
         });
@@ -39,7 +40,7 @@ export class HistoryView {
         });
         this._scrollView.set_policy(St.PolicyType.NEVER, St.PolicyType.AUTOMATIC);
         this._scrollView.set_overlay_scrollbars(false);
-        this._list = new St.BoxLayout({ vertical: true, x_expand: true });
+        this._list = createVerticalBox({ x_expand: true });
         this._moreBtn = new St.Button({
             label: 'Show older',
             style_class: 'button flat gnex-btn',
@@ -53,7 +54,7 @@ export class HistoryView {
             this._rows[first].get_first_child().grab_key_focus();
         });
         this._moreBtn.connect('key-focus-in', () => ensureActorVisibleInScrollView(this._scrollView, this._moreBtn));
-        const page = new St.BoxLayout({ vertical: true, x_expand: true });
+        const page = createVerticalBox({ x_expand: true });
         page.add_child(this._list);
         page.add_child(this._moreBtn);
         this._scrollView.set_child(page);

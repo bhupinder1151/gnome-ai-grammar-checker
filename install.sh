@@ -19,7 +19,7 @@ else
     mkdir -p "$target"
     # Files that no longer exist in the source must not stay behind.
     for folder in "${folders[@]}"; do rm -rf "${target:?}/$folder"; done
-    for item in metadata.json extension.js prefs.js stylesheet.css "${folders[@]}"; do
+    for item in metadata.json extension.js prefs.js stylesheet.css LICENSE "${folders[@]}"; do
         cp -r "$source/$item" "$target/"
     done
     echo "Installed in $target"

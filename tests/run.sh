@@ -2,7 +2,7 @@
 # Runs all tests inside Docker. Nothing is installed on this machine.
 #   ./tests/run.sh                        run everything, in parallel containers
 #   ./tests/run.sh Popup                  run one group (or Group.test_name)
-#   UBUNTU=26.04 ./tests/run.sh           use a newer GNOME: 24.10 has 47, 25.04 has 48, 25.10 has 49, 26.04 has 50
+#   UBUNTU=26.04 ./tests/run.sh           use a newer GNOME: 24.10 has 47, 25.04 has 48, 25.10 has 49, 26.04 has 50, 26.10 has 51
 #   OPENROUTER_API_KEY=... ./tests/run.sh Live    ask a real free model
 set -euo pipefail
 repo=$(cd "$(dirname "$0")/.." && pwd)
@@ -14,8 +14,22 @@ prefix=ai-grammar-checker-test-$$
 
 docker build -q --build-arg UBUNTU="$ubuntu" -t "$image" "$repo/tests" >/dev/null
 
-# Each part gets its own container and its own GNOME Shell.
-if [ $# -gt 0 ]; then parts=("$*"); else parts=("Settings FirstUse" "Popup Services" History "DamagedHistory SelectedText Package Errors Install RandomUse" "Robustness HistoryList" Look "SignIn MoreServices UnsafeAddress"); fi
+# Each part gets its own container and its own GNOME Shell. The groups are read from the
+# test file, so a new one always runs; the largest go first, each to the emptiest part.
+# Live is left out: it asks a real AI, so it only runs by name.
+PARTS=7
+if [ $# -gt 0 ]; then
+    parts=("$*")
+else
+    mapfile -t parts < <(
+        awk '/^class /{ name = $2; sub(/[(:].*/, "", name) } /^    def test_/{ count[name]++ }
+             END { for (name in count) if (name != "Live") print count[name], name }' "$repo/tests/test_extension.py" |
+        sort -k1,1nr -k2 |
+        awk -v parts="$PARTS" '{ best = 1; for (i = 2; i <= parts; i++) if (load[i] + 0 < load[best] + 0) best = i
+                                 load[best] += $1; names[best] = names[best] " " $2 }
+                               END { for (i = 1; i <= parts; i++) if (names[i]) print substr(names[i], 2) }')
+    [ ${#parts[@]} -gt 0 ] || { echo 'No tests found' >&2; exit 1; }
+fi
 
 cleanup() { for i in "${!parts[@]}"; do docker rm -f "$prefix-$i" >/dev/null 2>&1 || true; done; }
 trap cleanup EXIT

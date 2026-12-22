@@ -13,11 +13,11 @@ Corrects your English and explains your mistakes, from the top bar of your Ubunt
 
 ## Install
 
-You need GNOME 46 to 50, for example Ubuntu 24.04, 25.10 or 26.04. To check yours, run `gnome-shell --version`.
+You need GNOME 46 to 51, for example Ubuntu 24.04, 26.04 or 26.10. To check yours, run `gnome-shell --version`.
 
 ```bash
 git clone https://github.com/bhupinder1151/gnome-ai-grammar-checker.git
-cd gnome-ai-grammar-checker/ubuntu-extension
+cd gnome-ai-grammar-checker
 ./install.sh
 ```
 
@@ -66,13 +66,12 @@ In **Settings** (the gear) you can change the shortcut, the AI service and model
 ## For developers
 
 ```bash
-cd ubuntu-extension
 ./tests/run.sh    # all tests in Docker; nothing is installed on your computer
 ./tests/app.sh    # try the extension in a window
 ./pack.sh         # build the package for extensions.gnome.org
 ```
 
-See the [Developer Guide](ubuntu-extension/DEVELOPER_GUIDE.md) for where to change what, and [GNOME extension basics](ubuntu-extension/BASICS.md) if this is your first extension. Problems and ideas are welcome in [Issues](https://github.com/bhupinder1151/gnome-ai-grammar-checker/issues).
+See the [Developer Guide](DEVELOPER_GUIDE.md) for where to change what, and [GNOME extension basics](BASICS.md) if this is your first extension. Problems and ideas are welcome in [Issues](https://github.com/bhupinder1151/gnome-ai-grammar-checker/issues).
 
 Made by Bhupinder Singh with the help of AI.
 

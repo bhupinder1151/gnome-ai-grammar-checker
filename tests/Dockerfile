@@ -1,4 +1,5 @@
-# Ubuntu 24.04 ships GNOME Shell 46, 24.10 has 47, 25.04 has 48, 25.10 has 49 and 26.04 has 50.
+# Ubuntu 24.04 ships GNOME Shell 46, 24.10 has 47, 25.04 has 48, 25.10 has 49,
+# 26.04 has 50 and 26.10 has 51.
 ARG UBUNTU=24.04
 FROM ubuntu:$UBUNTU
 

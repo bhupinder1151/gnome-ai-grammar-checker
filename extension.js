@@ -12,6 +12,7 @@ import { GrammarService } from './lib/grammarService.js';
 import { AssistantView } from './ui/assistantView.js';
 import { HistoryView } from './ui/historyView.js';
 import { SetupView } from './ui/setupView.js';
+import { createVerticalBox } from './ui/verticalBox.js';
 
 export default class GrammarCheckerExtension extends Extension {
     enable() {
@@ -52,8 +53,7 @@ export default class GrammarCheckerExtension extends Extension {
         box.add_style_class_name('gnex-popup');
 
         const menuSection = new PopupMenu.PopupMenuSection();
-        const mainContainer = new St.BoxLayout({
-            vertical: true,
+        const mainContainer = createVerticalBox({
             style_class: 'gnex-container',
             x_expand: true,
         });

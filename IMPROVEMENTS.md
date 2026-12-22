@@ -71,3 +71,10 @@ Changes made on the `auto-improve` branch, newest last. Decisions made without a
 - 18:21 New services: OpenAI, Claude, Groq, Mistral, and any other service with the OpenAI format, such as Ollama on your own computer.
 - 18:21 **Choice** No shared API key in the extension. The code is public, so anyone could copy the key, and all users would share one daily limit.
 - 18:28 Open question: on GNOME 48, one test run froze for a few seconds, once. 19 more runs and 200 stress rounds did not freeze, so the cause is unknown.
+
+## 22 Dec 2026, clean-up
+- 18:55 Works on GNOME 51, which removed a layout option the popup used. All 107 tests pass on GNOME 46 to 51.
+- 18:55 The licence is now in the store package and in the installed copy.
+- 18:55 The code moved from `ubuntu-extension/` to the main folder, because a website or app would get its own repo.
+- 18:55 Removed `agents.md`, `ARCHITECTURE_AND_PRD.md` and `GEMINI_API_GUIDE.md`, which no longer matched the code. The rules that still count are in `CLAUDE.md`.
+- 18:55 `tests/run.sh` finds the test groups itself.

@@ -42,7 +42,7 @@ Starting with GNOME 45, extensions use standard **ECMAScript Modules (ESM)**:
 A complete, professional extension consists of these key files:
 
 ```text
-ubuntu-extension/
+./
 ├── metadata.json           # Extension descriptor & metadata
 ├── extension.js            # Main runtime entry point (in-shell code)
 ├── prefs.js                # Preferences UI (Settings dialog)

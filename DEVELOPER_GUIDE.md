@@ -14,7 +14,7 @@ This guide explains:
 Here is the directory structure and the responsibility of each file:
 
 ```text
-ubuntu-extension/
+./
 ├── metadata.json           # Extension UUID, supported GNOME versions, metadata
 ├── extension.js            # Top-panel indicator, popup window, shortcut binder, lifecycle
 ├── prefs.js                # Preferences window (GTK4 / Libadwaita)
@@ -31,16 +31,21 @@ ubuntu-extension/
 │   ├── markup.js           # Compares texts and draws proofreader's marks
 │   ├── historyService.js   # Offline local history storage (~/.local/share/grammar-assistant/)
 │   ├── secretService.js    # GNOME Keyring encrypted credential vault (libsecret)
+│   ├── browserSignIn.js    # Signs in to a service with the browser
 │   └── providers/
-│       ├── baseProvider.js # Abstract base class for AI providers
-│       ├── geminiProvider.js # Google Gemini
-│       ├── openRouterProvider.js # OpenRouter, with a fallback chain of free models
-│       └── providerFactory.js # List of services
+│       ├── baseProvider.js       # What every AI service has to offer
+│       ├── chatProvider.js       # OpenAI's format; also OpenAI, Groq and Mistral
+│       ├── openRouterProvider.js # OpenRouter, with a chain of free models
+│       ├── geminiProvider.js     # Google Gemini
+│       ├── claudeProvider.js     # Claude
+│       ├── customProvider.js     # Any other service with OpenAI's format
+│       └── providerFactory.js    # List of services
 ├── schemas/
 │   └── org.gnome.shell.extensions.bhupinder1151.grammar-assistant.gschema.xml
 └── ui/
     ├── setupView.js        # First-time setup, shown until there is a key
     ├── assistantView.js    # The sheet: writing and marked-up result
+    ├── verticalBox.js      # A layout that works on every GNOME version
     └── historyView.js      # Browse past queries, copy old results, delete items
 ```
 
@@ -135,7 +140,6 @@ Its group in Settings is made from what the provider says about itself. Add its 
 
 ### On Your Own Desktop
 ```bash
-cd ubuntu-extension
 ./reload.sh
 ```
 
@@ -197,7 +201,6 @@ The store sets the version number itself, so `metadata.json` has none.
 To build the `.shell-extension.zip` package ready for upload:
 
 ```bash
-cd ubuntu-extension
 ./pack.sh
 ```
 

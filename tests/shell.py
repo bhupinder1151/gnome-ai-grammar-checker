@@ -19,7 +19,9 @@ globalThis.T = {};
     Object.assign(T, { St, Clutter, GLib, Gio, Shell });
     Object.defineProperty(T, 'ext', { get: () => T.Main.extensionManager.lookup('__UUID__')?.stateObj });
     T.clip = () => new Promise(r => T.St.Clipboard.get_default().get_text(T.St.ClipboardType.CLIPBOARD, (_c, t) => r(t)));
-    const seat = Clutter.get_default_backend().get_default_seat();
+    // GNOME 51 has no get_default_backend()
+    const backend = Clutter.get_default_backend?.() ?? global.stage.context.get_backend();
+    const seat = backend.get_default_seat();
     T.kbd = seat.create_virtual_device(Clutter.InputDeviceType.KEYBOARD_DEVICE);
     T.press = keys => {
         for (const key of keys) T.kbd.notify_keyval(GLib.get_monotonic_time(), key, 1);
