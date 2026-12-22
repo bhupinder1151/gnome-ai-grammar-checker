@@ -4,6 +4,7 @@ import Gtk from 'gi://Gtk?version=4.0';
 import Gdk from 'gi://Gdk?version=4.0';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
+import Pango from 'gi://Pango';
 
 import { SecretService } from './lib/secretService.js';
 import { AIProviderFactory } from './lib/providers/providerFactory.js';
@@ -213,6 +214,9 @@ export default class GrammarCheckerPreferences extends ExtensionPreferences {
     /** A drop-down for a string setting. `choices` holds [value, label] pairs. */
     _createChoiceRow(settings, key, { title, subtitle = '', choices }) {
         const row = new Adw.ComboRow({ title, subtitle });
+        // The standard menu cuts names after about 20 letters.
+        row.set_factory(this._createChoiceFactory({ max_width_chars: 32, ellipsize: Pango.EllipsizeMode.END }));
+        row.set_list_factory(this._createChoiceFactory({}, row));
         let values = [];
         let loading = false;
         row.setChoices = newChoices => {
@@ -232,6 +236,34 @@ export default class GrammarCheckerPreferences extends ExtensionPreferences {
                 settings.set_string(key, values[row.selected]);
         });
         return row;
+    }
+
+    /** Shows a choice as text, with a tick at the selected one if `row` is given. */
+    _createChoiceFactory(labelProperties, row = null) {
+        const factory = new Gtk.SignalListItemFactory();
+        const handlers = new Map();
+        factory.connect('setup', (_factory, item) => {
+            const box = new Gtk.Box({ spacing: 6 });
+            box.append(new Gtk.Label({ xalign: 0, ...labelProperties }));
+            if (row)
+                box.append(new Gtk.Image({ icon_name: 'object-select-symbolic' }));
+            item.set_child(box);
+        });
+        factory.connect('bind', (_factory, item) => {
+            const label = item.get_child().get_first_child();
+            label.set_label(item.get_item().get_string());
+            if (!row)
+                return;
+            const showTick = () => label.get_next_sibling().set_opacity(row.selected === item.get_position() ? 1 : 0);
+            handlers.set(item, row.connect('notify::selected', showTick));
+            showTick();
+        });
+        factory.connect('unbind', (_factory, item) => {
+            if (handlers.has(item))
+                row.disconnect(handlers.get(item));
+            handlers.delete(item);
+        });
+        return factory;
     }
 
     _createOpenRouterModelRow(window, settings, provider) {

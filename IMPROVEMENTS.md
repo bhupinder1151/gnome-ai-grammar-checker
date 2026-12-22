@@ -63,3 +63,4 @@ Changes made on the `auto-improve` branch, newest last. Decisions made without a
 - 17:06 New README for users with screenshots, a new store description, and the GPL-2.0-or-later licence.
 - 17:34 The popup follows the desktop theme: dark or light, with its accent colour (your choice, instead of the fixed blue). It also changes while it is open.
 - 17:34 White one-colour icon in the top bar, like the other GNOME icons. The coloured one moved to design/ for the store page.
+- 17:46 Menus in Settings show full names, such as "Simple workplace English", instead of cutting them with "…".

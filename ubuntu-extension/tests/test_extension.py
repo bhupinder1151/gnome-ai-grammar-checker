@@ -980,6 +980,23 @@ class Settings(Base):
         self.assertEqual(self.get('writing-style'), "'original'")
         self.assertEqual(self.get('explain-mistakes'), 'false')
 
+    def test_menu_names_are_not_cut_off(self):
+        def cut_off():
+            return self.js('all(Gtk.Label).filter(l => l.get_mapped() && l.get_layout().is_ellipsized()).map(l => l.get_text())')
+        shell.js('T.Main.messageTray.getSources().forEach(s => s.destroy()); 0')
+        self.js('row("Explain My Mistakes").grab_focus(); 0')  # scrolls to it
+        time.sleep(0.6)
+        self.js('row("Writing Style").activate(); 0')
+        wait(lambda: self.js('all(Gtk.Label).filter(l => l.get_mapped() && l.get_text() === "Simple workplace English").length') == 2,
+             'the open menu')
+        time.sleep(0.4)
+        shell.screenshot('settings-menu')
+        self.assertEqual(cut_off(), [])
+        ticks = 'all(Gtk.Image).filter(i => i.get_mapped() && i.icon_name === "object-select-symbolic" && i.opacity > 0).length'
+        self.assertEqual(self.js(ticks), 1)
+        self.js('row("Writing Style").selected = 1; 0')
+        self.assertEqual(self.js(ticks), 1)
+
     def test_shortcut_needs_a_modifier(self):
         for typed, saved in [('g', '<Super><Alt>g'), ('<Shift>g', '<Super><Alt>g'), ('nonsense', '<Super><Alt>g'),
                              ('<Control><Alt>k', '<Control><Alt>k'), ('F9', 'F9')]:
