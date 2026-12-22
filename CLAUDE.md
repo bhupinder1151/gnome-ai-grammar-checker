@@ -51,7 +51,9 @@ Views are plain classes exposing an `actor` property, not GObject subclasses.
 ### Couplings that span files
 
 - **Reply format**: `lib/prompt.js` holds both the JSON format asked for and `parseReply`, which reads it. All providers share it. `notes` (mistakes, alternatives, tip) is saved in history; entries from older versions do not have it.
-- **Marks**: the changes shown come from `diffTexts` in `lib/markup.js`, which compares the typed and corrected text, not from the AI's `mistakes` list, so the two can differ. Mark colours are constants there because Pango markup cannot use `stylesheet.css`; keep them in step with the palette listed at the top of that file.
+- **Marks**: the changes shown come from `diffTexts` in `lib/markup.js`, which compares the typed and corrected text, not from the AI's `mistakes` list, so the two can differ. The red of struck words is a constant there because Pango markup cannot use `stylesheet.css`; keep it in step with the palette at the top of that file.
+- **Theme**: surfaces, buttons and the accent colour come from the desktop theme through its classes (`button`, `button flat`, `button default`), so do not set colours for them. `extension.js` reads the theme's text colour on `style-changed`, sets `gnex-dark` and calls `AssistantView.setDark`. Every own colour needs a light and a dark value; the `Look` tests check the contrast.
+- **Panel icon**: GNOME recolours only the fills of a `-symbolic.svg`, so it must not use strokes.
 - **Setup**: when the popup opens, `extension.js` asks `GrammarService.hasKey` and shows `SetupView` instead of the sheet if the chosen service has no key. `saveKey` rejects a key only if the error has `badKey`.
 - **Selected text** is read only in `AssistantView._onPaste`, on a click. The store forbids a default shortcut that reads the clipboard, so do not read it when the popup opens.
 - **Late replies**: `AssistantView` cancels its `Gio.Cancellable` on Cancel, when a history entry is opened, and on destroy. Check it after every `await` before touching widgets.

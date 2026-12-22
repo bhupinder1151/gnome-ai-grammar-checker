@@ -42,7 +42,7 @@ export class HistoryView {
         this._list = new St.BoxLayout({ vertical: true, x_expand: true });
         this._moreBtn = new St.Button({
             label: 'Show older',
-            style_class: 'gnex-btn',
+            style_class: 'button flat gnex-btn',
             can_focus: true,
             x_align: Clutter.ActorAlign.CENTER,
         });
@@ -67,7 +67,7 @@ export class HistoryView {
         });
         this._clearAllBtn = new St.Button({
             label: 'Clear all',
-            style_class: 'gnex-btn',
+            style_class: 'button flat gnex-btn',
             can_focus: true,
         });
         this._clearAllBtn.connect('clicked', () => this._onClearAll());
@@ -147,7 +147,7 @@ export class HistoryView {
         label.get_clutter_text().set_ellipsize(Pango.EllipsizeMode.END);
         const openBtn = new St.Button({
             child: label,
-            style_class: 'gnex-history-open',
+            style_class: 'button flat gnex-history-open',
             accessible_name: entry.correctedText,
             can_focus: true,
             x_expand: true,
@@ -155,13 +155,13 @@ export class HistoryView {
         openBtn.connect('clicked', () => this._onOpen(entry, this._entries));
         row.add_child(openBtn);
 
-        const copyBtn = new St.Button({ label: 'Copy', style_class: 'gnex-btn', can_focus: true });
+        const copyBtn = new St.Button({ label: 'Copy', style_class: 'button flat gnex-btn', can_focus: true });
         copyBtn.connect('clicked', () => this._onCopy(copyBtn, entry.correctedText));
         row.add_child(copyBtn);
 
         const deleteBtn = new St.Button({
             child: new St.Icon({ icon_name: 'edit-delete-symbolic', icon_size: 14 }),
-            style_class: 'gnex-icon-btn',
+            style_class: 'button flat gnex-icon-btn',
             accessible_name: `Delete: ${entry.correctedText}`,
             can_focus: true,
         });

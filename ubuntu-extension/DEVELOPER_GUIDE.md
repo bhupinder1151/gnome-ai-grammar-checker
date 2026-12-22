@@ -52,13 +52,12 @@ ubuntu-extension/
 
 #### A. Replacing the Icon Image
 - **Directory**: `icons/`
-- **Main file**: `icons/grammar-assistant.png` (64x64 or 128x128 PNG)
-- **Design rule**: Use a circular shape with transparent background outside the circle. Keep the inner artwork high-contrast so it stands out against dark top panels.
+- **Main file**: `icons/ai-grammar-checker-symbolic.svg` (16x16)
+- **Design rule**: One colour, filled shapes only. GNOME paints the fills in the colour of the panel, but not strokes. The name must end in `-symbolic.svg`.
+- The coloured artwork for the store page is in `design/grammar-assistant.png`.
 
-#### B. Indicator Size and Behavior in GNOME Shell
-- **File**: `extension.js`
-- **Where**: `enable()`
-  Change `icon_size` of the `St.Icon` (for example 18, 20 or 22).
+#### B. Indicator and Popup Size
+- **Icon size**: set by GNOME through the `system-status-icon` class, like the other icons in the panel.
 - **Popup width**: `.gnex-container` in `stylesheet.css`.
 
 ---
@@ -76,14 +75,14 @@ The popup has one sheet with two states: writing (an `St.Entry`) and result (an 
 | **Sheet colour and height limits** | `.gnex-sheet` in `stylesheet.css` |
 | **Text size and colour** | `.gnex-entry` and `.gnex-result` in `stylesheet.css` |
 
-The palette is listed at the top of `stylesheet.css`. Green is used only for the "done" tick.
+The popup follows the desktop theme: dark or light, with its accent colour. Buttons use the theme's classes `button`, `button flat` and `button default` (the accent colour). The few colours of our own are listed at the top of `stylesheet.css`, each with a light and a dark value; rules for dark themes start with `.gnex-dark`. Green is used only for the "done" tick.
 
 > [!IMPORTANT]
 > In GNOME Shell 46, `St.ScrollView` requires a child that implements `StScrollable`, set with `set_child()`. That is why the entry and result sit inside an `St.BoxLayout`.
 
 ### 3. Proofreader's Marks (`lib/markup.js`)
 
-`diffTexts` compares the typed and corrected text word by word, and `toPangoMarkup` draws the marks. The mark colours are the `REMOVED` and `ADDED` constants, because Pango markup cannot use the stylesheet. After changing this file, run:
+`diffTexts` compares the typed and corrected text word by word, and `toPangoMarkup` draws the marks. The red of struck words is `REMOVED_COLOR`, because Pango markup cannot use the stylesheet. After changing this file, run:
 
 ```bash
 gjs -m tests/markup.test.js

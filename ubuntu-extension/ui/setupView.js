@@ -25,7 +25,7 @@ export class SetupView {
         this._addLabel(card, 'gnex-note', 'You need a free key once. It takes about 2 minutes.');
 
         this._stepOne = this._addLabel(card, 'gnex-note');
-        this._getBtn = this._createButton('Get free key', 'gnex-sheet-btn', () => onOpenUrl(this._grammarService.provider.keyUrl));
+        this._getBtn = this._createButton('Get free key', 'button gnex-sheet-btn', () => onOpenUrl(this._grammarService.provider.keyUrl));
         this._getBtn.x_align = Clutter.ActorAlign.START;
         card.add_child(this._getBtn);
 
@@ -44,9 +44,9 @@ export class SetupView {
         this._status = this._addLabel(this.actor, 'gnex-status');
 
         const row = new St.BoxLayout({ style_class: 'gnex-actions', x_expand: true });
-        row.add_child(this._createButton('Use another service', 'gnex-btn', onOpenSettings));
+        row.add_child(this._createButton('Use another service', 'button flat gnex-btn', onOpenSettings));
         row.add_child(new St.Widget({ x_expand: true }));
-        this._saveBtn = this._createButton('Save and start', 'gnex-btn gnex-btn-main', () => this._save());
+        this._saveBtn = this._createButton('Save and start', 'button default gnex-btn-main', () => this._save());
         row.add_child(this._saveBtn);
         this.actor.add_child(row);
     }

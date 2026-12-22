@@ -421,6 +421,103 @@ class SelectedText(Base):
 
 
 
+class Look(Base):
+    """The popup follows the desktop: dark or light, with the theme's accent colour."""
+    HELPERS = '''
+        T.rgba = c => [c.red, c.green, c.blue, c.alpha / 255];
+        T.over = (top, below) => [0, 1, 2].map(i => top[i] * top[3] + below[i] * (1 - top[3])).concat(1);
+        T.behind = actor => {
+            const layers = [];
+            for (let a = actor; a; a = a.get_parent()) {
+                if (a instanceof T.St.Widget) layers.push(T.rgba(a.get_theme_node().get_background_color()));
+                if (a === T.ext._indicator.menu.box) break;
+            }
+            return layers.reverse().reduce((below, top) => T.over(top, below), [0, 0, 0, 1]);
+        };
+        T.contrast = (color, actor) => {
+            const back = T.behind(actor);
+            const light = c => c.slice(0, 3).map(v => v / 255).map(v => v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4)
+                .reduce((sum, v, i) => sum + v * [.2126, .7152, .0722][i], 0);
+            const [a, b] = [light(T.over(color, back)), light(back)];
+            return (Math.max(a, b) + .05) / (Math.min(a, b) + .05);
+        };
+        T.labels = actor => !actor.visible ? [] : actor instanceof T.St.Label ? [actor] : actor.get_children().flatMap(T.labels);
+        // Labels with weak contrast. The main button's colours belong to the theme.
+        T.weak = () => T.labels(T.ext._indicator.menu.box).filter(l => l.text && !l.get_parent().has_style_class_name?.('default'))
+            .map(l => [l.text.slice(0, 30), T.contrast(T.rgba(l.get_theme_node().get_foreground_color()), l)])
+            .filter(([, contrast]) => contrast < 4.5);
+        0'''
+
+    def setUp(self):
+        super().setUp()
+        shell.js(self.HELPERS)
+
+    def tearDown(self):
+        super().tearDown()
+        subprocess.run(['gsettings', 'reset', 'org.gnome.desktop.interface', 'color-scheme'], check=True)
+
+    def scheme(self, name):
+        shell.gsettings('org.gnome.desktop.interface', 'color-scheme', name)
+        time.sleep(0.5)
+
+    def is_dark(self):
+        return shell.js('T.behind(T.ext._indicator.menu.box)[0] < 128')
+
+    def assert_readable(self, dark):
+        self.assertEqual(self.is_dark(), dark)
+        self.assertEqual(shell.js('T.weak()'), [])
+
+    def assert_marks_readable(self):
+        contrast = self.view('(() => { const [r, g, b] = v._removedColor.match(/[0-9a-f]{2}/g).map(x => parseInt(x, 16));'
+                             ' return T.contrast([r, g, b, 1], v._resultLabel); })()')
+        self.assertGreaterEqual(contrast, 4.5)
+
+    def test_panel_icon_takes_the_panel_colour(self):
+        self.assertTrue(shell.js('T.ext._indicator.get_first_child().gicon.to_string()').endswith('-symbolic.svg'))
+
+    def test_main_button_uses_the_accent_colour(self):
+        self.open(TYPED)
+        same = ('(() => { const b = new T.St.Button({ style_class: "button default" }); T.Main.uiGroup.add_child(b);'
+                ' const c = x => x.get_theme_node().get_background_color().to_string();'
+                ' const r = [c(b), c(v._submitBtn), c(v._copyBtn)]; b.destroy(); return r; })()')
+        theme, submit, copy = self.view(same)
+        self.assertEqual([submit, copy], [theme, theme])
+
+    def test_readable_in_dark_and_light(self):
+        for scheme, dark in (('prefer-dark', True), ('prefer-light', False)):
+            with self.subTest(scheme):
+                self.scheme(scheme)
+                self.correct()
+                self.assert_readable(dark)
+                self.assert_marks_readable()
+                shell.screenshot(f'{scheme}-result')
+                shell.js('T.ext._switchTab("history"); T.ext._historyView._onClearAll(); 0')
+                time.sleep(0.3)
+                self.assert_readable(dark)
+                shell.js('T.ext._switchTab("assistant"); T.ext._assistantView._onClear(); T.ext._assistantView._setStatus("Broken", true); 0')
+                time.sleep(0.2)
+                self.assert_readable(dark)
+                shell.js('T.ext._setSetupNeeded(true); T.ext._setupView.refresh(); 0')
+                time.sleep(0.2)
+                self.assert_readable(dark)
+                shell.screenshot(f'{scheme}-setup')
+                shell.js('T.ext._setSetupNeeded(false); T.ext._indicator.menu.close(); 0')
+                time.sleep(0.3)
+
+    def test_switching_while_a_result_is_shown(self):
+        self.scheme('prefer-dark')
+        self.correct()
+        self.scheme('prefer-light')
+        self.assert_readable(False)
+        self.assert_marks_readable()
+        self.assertEqual(self.status(), '4 changes')
+        shell.js('T.ext._indicator.menu.close(); 0')
+        self.scheme('prefer-dark')
+        self.open()
+        self.assert_readable(True)
+        self.assert_marks_readable()
+
+
 class RandomUse(Base):
     def test_random_use(self):
         """Presses random buttons while answers arrive late. MONKEY_SEED tries another order."""

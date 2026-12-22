@@ -5,7 +5,7 @@ import GLib from 'gi://GLib';
 import Pango from 'gi://Pango';
 import { ensureActorVisibleInScrollView } from 'resource:///org/gnome/shell/misc/animationUtils.js';
 
-import { diffTexts, countChanges, toPangoMarkup, mistakeMarkup, escapeMarkup } from '../lib/markup.js';
+import { diffTexts, countChanges, toPangoMarkup, mistakeMarkup, escapeMarkup, REMOVED_COLOR } from '../lib/markup.js';
 
 /**
  * One sheet of paper with two states: writing (the entry) and result (the
@@ -17,6 +17,8 @@ export class AssistantView {
         this._onEntryAdded = onEntryAdded;
         this._result = null; // { entry, correctedText, segments, count }
         this._wrapped = []; // labels in the notes whose height is set by _queueFit
+        this._mistakeLabels = []; // [label, mistake], painted again when the theme changes
+        this._removedColor = REMOVED_COLOR.light;
         this._drafts = []; // unsent texts that were on the sheet when history entries were opened
         this._showMarks = true;
         this._cancellable = null; // set while a request is running
@@ -138,12 +140,12 @@ export class AssistantView {
             return btn;
         };
 
-        this._pasteBtn = button('Use selected text', 'gnex-btn', () => this._onPaste());
-        this._clearBtn = button('Clear', 'gnex-btn', () => this._onClear());
-        this._editBtn = button('Edit', 'gnex-btn', () => this._onEdit());
-        this._marksBtn = button('Hide marks', 'gnex-btn', () => this._onToggleMarks());
-        this._submitBtn = button('Correct', 'gnex-btn gnex-btn-main', () => this._submit());
-        this._copyBtn = button('Copy', 'gnex-btn gnex-btn-main', () => this._copy(this._copyBtn, this._result.correctedText));
+        this._pasteBtn = button('Use selected text', 'button flat gnex-btn', () => this._onPaste());
+        this._clearBtn = button('Clear', 'button flat gnex-btn', () => this._onClear());
+        this._editBtn = button('Edit', 'button flat gnex-btn', () => this._onEdit());
+        this._marksBtn = button('Hide marks', 'button flat gnex-btn', () => this._onToggleMarks());
+        this._submitBtn = button('Correct', 'button default gnex-btn-main', () => this._submit());
+        this._copyBtn = button('Copy', 'button default gnex-btn-main', () => this._copy(this._copyBtn, this._result.correctedText));
 
         for (const btn of [this._pasteBtn, this._clearBtn, this._editBtn, this._marksBtn])
             row.add_child(btn);
@@ -200,10 +202,6 @@ export class AssistantView {
         this._submitBtn.reactive = !busy;
         this._submitBtn.can_focus = !busy;
         this._submitBtn.set_label(busy ? 'Correcting…' : 'Correct');
-        if (busy)
-            this._submitBtn.add_style_class_name('gnex-btn-busy');
-        else
-            this._submitBtn.remove_style_class_name('gnex-btn-busy');
         this._clearBtn.set_label(busy ? 'Cancel' : 'Clear');
         const empty = !busy && !done && this._entry.get_text() === '';
         this._pasteBtn.visible = empty;
@@ -326,10 +324,23 @@ export class AssistantView {
         this._sheet.get_vadjustment().value = 0;
     }
 
+    /** Struck words need another red on a dark theme. */
+    setDark(isDark) {
+        const color = isDark ? REMOVED_COLOR.dark : REMOVED_COLOR.light;
+        if (color === this._removedColor)
+            return;
+        this._removedColor = color;
+        if (!this._result)
+            return;
+        this._renderResult();
+        for (const [label, mistake] of this._mistakeLabels)
+            label.get_clutter_text().set_markup(mistakeMarkup(mistake, color));
+    }
+
     _renderResult() {
         const { segments, correctedText } = this._result;
         this._resultLabel.get_clutter_text().set_markup(segments
-            ? toPangoMarkup(segments, this._showMarks)
+            ? toPangoMarkup(segments, this._showMarks, this._removedColor)
             : escapeMarkup(correctedText));
         this._marksBtn.set_label(this._showMarks ? 'Hide marks' : 'Show marks');
         this._queueFit();
@@ -339,6 +350,7 @@ export class AssistantView {
     _renderNotes(notes) {
         this._resetCopyLabel();
         this._wrapped = [];
+        this._mistakeLabels = [];
         this._notes.destroy_all_children();
         const { mistakes = [], alternatives = [], tip = '' } = notes ?? {};
 
@@ -351,13 +363,16 @@ export class AssistantView {
             text.set_markup(markup);
             parent.add_child(label);
             this._wrapped.push(label);
+            return label;
         };
         const addHeading = text => this._notes.add_child(new St.Label({ text, style_class: 'gnex-note-heading' }));
 
         if (mistakes.length > 0) {
             addHeading('Why');
-            for (const mistake of mistakes)
-                addLabel(this._notes, 'gnex-note', mistakeMarkup(mistake));
+            for (const mistake of mistakes) {
+                const label = addLabel(this._notes, 'gnex-note', mistakeMarkup(mistake, this._removedColor));
+                this._mistakeLabels.push([label, mistake]);
+            }
         }
         if (alternatives.length > 0) {
             addHeading('You could also say');
@@ -366,7 +381,7 @@ export class AssistantView {
                 addLabel(row, 'gnex-note', escapeMarkup(alternative));
                 const copyBtn = new St.Button({
                     label: 'Copy',
-                    style_class: 'gnex-sheet-btn',
+                    style_class: 'button gnex-sheet-btn',
                     can_focus: true,
                     y_align: Clutter.ActorAlign.START,
                 });

@@ -3,9 +3,12 @@
  * proofreader's marks. Pure JavaScript, so it can be tested outside the shell.
  */
 
-// Marks sit on the pale sheet (.gnex-sheet in stylesheet.css).
-const REMOVED = 'foreground="#b3124c" strikethrough="true" strikethrough_color="#b3124c"';
-const ADDED = 'foreground="#1a2354" weight="bold"';
+// The red in stylesheet.css, which Pango markup cannot use.
+export const REMOVED_COLOR = { light: '#b3124c', dark: '#ff9db0' };
+
+const removedSpan = (text, color) =>
+    `<span foreground="${color}" strikethrough="true" strikethrough_color="${color}">${escapeMarkup(text)}</span>`;
+const addedSpan = text => `<span weight="bold">${escapeMarkup(text)}</span>`;
 
 // Comparison runs inside the compositor, so its work is capped. This is the number
 // of removed and added words; the length of the text hardly matters.
@@ -141,15 +144,15 @@ export function escapeMarkup(text) {
 }
 
 /** One explained mistake: the old and new words, then the reason below. */
-export function mistakeMarkup({ original, fixed, why }) {
+export function mistakeMarkup({ original, fixed, why }, removedColor = REMOVED_COLOR.light) {
     const words = [
-        original && `<span ${REMOVED}>${escapeMarkup(original)}</span>`,
-        fixed && `<span ${ADDED}>${escapeMarkup(fixed)}</span>`,
+        original && removedSpan(original, removedColor),
+        fixed && addedSpan(fixed),
     ].filter(Boolean).join(' ');
     return `${words}\n${escapeMarkup(why)}`;
 }
 
-export function toPangoMarkup(segments, showMarks) {
+export function toPangoMarkup(segments, showMarks, removedColor = REMOVED_COLOR.light) {
     return segments.map(segment => {
         if (segment.type === 'keep')
             return escapeMarkup(segment.text);
@@ -161,8 +164,8 @@ export function toPangoMarkup(segments, showMarks) {
         if (!removed && !added)
             return segment.added;
 
-        const oldWords = removed && `<span ${REMOVED}>${escapeMarkup(removed)}</span>`;
-        const newWords = added && `<span ${ADDED}>${escapeMarkup(added)}</span>`;
+        const oldWords = removed && removedSpan(removed, removedColor);
+        const newWords = added && addedSpan(added);
         // Keep the spacing of whichever text is on the page.
         const [lead] = (added ? segment.added : segment.removed).match(/^\s*/);
         const [trail] = (added ? segment.added : segment.removed).match(/\s*$/);

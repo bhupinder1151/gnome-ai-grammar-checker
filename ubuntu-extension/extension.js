@@ -21,9 +21,8 @@ export default class GrammarCheckerExtension extends Extension {
         this._indicator = new PanelMenu.Button(0.0, this.metadata.name, false);
         this._indicator.add_style_class_name('grammar-indicator-button');
         this._indicator.add_child(new St.Icon({
-            gicon: Gio.icon_new_for_string(`${this.path}/icons/grammar-assistant.png`),
+            gicon: Gio.icon_new_for_string(`${this.path}/icons/ai-grammar-checker-symbolic.svg`),
             style_class: 'system-status-icon',
-            icon_size: 20,
         }));
         this._buildMenu();
         Main.panel.addToStatusArea(this.uuid, this._indicator);
@@ -49,8 +48,8 @@ export default class GrammarCheckerExtension extends Extension {
     }
 
     _buildMenu() {
-        // Colours the whole popup, not only the content inside it.
-        this._indicator.menu.box.add_style_class_name('gnex-popup');
+        const box = this._indicator.menu.box;
+        box.add_style_class_name('gnex-popup');
 
         const menuSection = new PopupMenu.PopupMenuSection();
         const mainContainer = new St.BoxLayout({
@@ -64,7 +63,7 @@ export default class GrammarCheckerExtension extends Extension {
 
         this._tabButtons = {};
         for (const [tab, label] of [['assistant', 'Write'], ['history', 'History']]) {
-            const btn = new St.Button({ label, style_class: 'gnex-tab', can_focus: true });
+            const btn = new St.Button({ label, style_class: 'button flat gnex-tab', can_focus: true });
             btn.connect('clicked', () => this._switchTab(tab));
             header.add_child(btn);
             this._tabButtons[tab] = btn;
@@ -72,7 +71,7 @@ export default class GrammarCheckerExtension extends Extension {
 
         const settingsBtn = new St.Button({
             child: new St.Icon({ icon_name: 'emblem-system-symbolic', icon_size: 16 }),
-            style_class: 'gnex-icon-btn',
+            style_class: 'button flat gnex-icon-btn',
             accessible_name: 'Settings',
             can_focus: true,
             x_expand: true,
@@ -116,6 +115,17 @@ export default class GrammarCheckerExtension extends Extension {
         menuItem.setOrnament(PopupMenu.Ornament.HIDDEN);
         menuItem.add_child(mainContainer);
         menuSection.addMenuItem(menuItem);
+
+        // Follow the theme, also when it changes while the popup is open.
+        box.connect('style-changed', () => {
+            const { red, green, blue } = box.get_theme_node().get_foreground_color();
+            const isDark = red + green + blue > 382; // light text
+            if (isDark)
+                mainContainer.add_style_class_name('gnex-dark');
+            else
+                mainContainer.remove_style_class_name('gnex-dark');
+            this._assistantView.setDark(isDark);
+        });
 
         this._indicator.menu.addMenuItem(menuSection);
         this._setupNeeded = false;

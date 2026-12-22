@@ -1,10 +1,14 @@
 /*
- * AI Grammar Checker: a proofreader's sheet.
+ * AI Grammar Checker. Surfaces, buttons and the accent colour come from the
+ * desktop theme, through its own classes ("button", "flat", "default").
+ * This file adds the layout and the few colours the theme does not have.
+ * extension.js adds "gnex-dark" when the theme is dark.
  *
- * Night navy  #131a45  popup          Ink        #1a2354  writing, new words
- * Slate navy  #232c63  hover          Raspberry  #b3124c  struck words (lib/markup.js)
- * Sheet blue  #dce7f6  paper, main button
- * Tick green  #0fd97a  only ever means "done"
+ *                light     dark
+ * Text           #2e2e2e   #ffffff
+ * Quiet text     #5a5a5a   #c0c0c0
+ * Red            #b3124c   #ff9db0   errors and struck words (also in lib/markup.js)
+ * Green          #1a7a38   #57e389   only ever means "done"
  */
 
 /* Compact panel button, so its hover pill is not too wide */
@@ -16,9 +20,6 @@
 
 /* Popup */
 .popup-menu-content.gnex-popup {
-    background-color: #131a45;
-    border: 1px solid #343e7a;
-    border-radius: 18px;
     padding: 0;
 }
 
@@ -33,7 +34,11 @@
 .gnex-container {
     width: 500px;
     spacing: 10px;
-    color: #dce7f6;
+    color: #2e2e2e;
+}
+
+.gnex-container.gnex-dark {
+    color: #ffffff;
 }
 
 .gnex-view {
@@ -45,39 +50,46 @@
     spacing: 4px;
 }
 
-.gnex-tab {
+.button.gnex-tab {
     padding: 4px 10px;
-    border-radius: 8px;
-    color: #a3b0dc;
-    background-color: transparent;
+    font-weight: normal;
+    color: #5a5a5a;
 }
 
-.gnex-tab:hover {
-    color: #ffffff;
+.gnex-dark .button.gnex-tab {
+    color: #c0c0c0;
 }
 
-.gnex-tab:focus {
-    color: #ffffff;
-    background-color: #3a4690;
-}
-
-.gnex-tab-active {
-    color: #ffffff;
+.button.gnex-tab.gnex-tab-active {
     font-weight: bold;
+    color: #2e2e2e;
+}
+
+.gnex-dark .button.gnex-tab.gnex-tab-active {
+    color: #ffffff;
 }
 
 /* The sheet */
+.gnex-sheet,
+.gnex-setup {
+    background-color: rgba(0, 0, 0, 0.05);
+    border-radius: 10px;
+}
+
+.gnex-dark .gnex-sheet,
+.gnex-dark .gnex-setup {
+    background-color: rgba(255, 255, 255, 0.07);
+}
+
 .gnex-sheet {
     min-height: 132px;
     max-height: 400px;
     padding: 16px 18px;
-    background-color: #dce7f6;
-    border: 2px solid #dce7f6;
-    border-radius: 4px;
+    border: 2px solid transparent;
 }
 
 .gnex-sheet-focused {
-    border-color: #8fb4ff;
+    border-color: rgba(127, 127, 127, 0.6);
 }
 
 .gnex-entry,
@@ -87,19 +99,21 @@
     background-color: transparent;
     border: none;
     box-shadow: none;
-    color: #1a2354;
-    caret-color: #b3124c;
-    selection-background-color: #1a2354;
-    selected-color: #ffffff;
+    color: inherit;
     font-size: 12.5pt;
 }
 
-.gnex-entry StLabel.hint-text {
-    color: #56638f;
+.gnex-entry StLabel.hint-text,
+.gnex-setup-entry StLabel.hint-text {
+    color: #5a5a5a;
+}
+
+.gnex-dark .gnex-entry StLabel.hint-text,
+.gnex-dark .gnex-setup-entry StLabel.hint-text {
+    color: #c0c0c0;
 }
 
 .gnex-result {
-    color: #1a2354;
     font-size: 12.5pt;
 }
 
@@ -108,79 +122,66 @@
     spacing: 6px;
     margin-top: 14px;
     padding-top: 4px;
-    border-top: 1px solid #a9bbda;
+    border-top: 1px solid rgba(127, 127, 127, 0.4);
 }
 
 .gnex-note-heading {
     padding: 8px 0 0 0;
-    color: #45527f;
     font-weight: bold;
 }
 
 .gnex-note {
     /* No padding: the height is set from the text alone */
     padding: 0;
-    color: #1a2354;
 }
 
 .gnex-alternative {
     spacing: 8px;
 }
 
-.gnex-sheet-btn {
-    padding: 2px 8px;
-    border: 2px solid transparent;
-    border-radius: 6px;
-    color: #1a2354;
-    background-color: #c5d5ec;
+/* The theme's own button is hard to see on the sheet */
+.button.gnex-sheet-btn {
+    padding: 3px 10px;
+    font-weight: normal;
+    background-color: rgba(0, 0, 0, 0.09);
 }
 
-.gnex-sheet-btn:hover {
-    background-color: #b3c7e4;
+.button.gnex-sheet-btn:hover {
+    background-color: rgba(0, 0, 0, 0.15);
 }
 
-.gnex-sheet-btn:focus {
-    border-color: #1a2354;
+.gnex-dark .button.gnex-sheet-btn {
+    background-color: rgba(255, 255, 255, 0.13);
+}
+
+.gnex-dark .button.gnex-sheet-btn:hover {
+    background-color: rgba(255, 255, 255, 0.2);
 }
 
 /* First-time setup */
 .gnex-setup {
     spacing: 10px;
     padding: 18px;
-    background-color: #dce7f6;
-    border-radius: 4px;
 }
 
 .gnex-setup-title {
-    color: #1a2354;
     font-size: 14pt;
     font-weight: bold;
 }
 
-.gnex-setup-entry {
-    padding: 8px 10px;
-    border: 2px solid #56638f;
-    border-radius: 6px;
-    color: #1a2354;
-    background-color: #ffffff;
-    caret-color: #b3124c;
+/* Quiet text */
+.gnex-note-heading,
+.gnex-setup-privacy,
+.gnex-history-day,
+.gnex-status {
+    color: #5a5a5a;
 }
 
-.gnex-setup-entry:focus {
-    border-color: #1a2354;
-    box-shadow: none;
-}
-
-.gnex-setup-entry StLabel.hint-text {
-    color: #56638f;
-}
-
-.gnex-setup-entry StIcon.peek-password {
-    color: #1a2354;
-}
-
-.gnex-setup-privacy {
-    color: #45527f;
+.gnex-dark .gnex-note-heading,
+.gnex-dark .gnex-setup-privacy,
+.gnex-dark .gnex-history-day,
+.gnex-dark .gnex-status {
+    color: #c0c0c0;
 }
 
 /* Status */
@@ -188,17 +189,23 @@
     spacing: 6px;
 }
 
-.gnex-status {
-    color: #a3b0dc;
+.gnex-status.gnex-status-error,
+.button.gnex-btn-danger {
+    color: #b3124c;
 }
 
-.gnex-status-error {
-    color: #ff9dbb;
+.gnex-dark .gnex-status.gnex-status-error,
+.gnex-dark .button.gnex-btn-danger {
+    color: #ff9db0;
 }
 
 .gnex-tick {
-    color: #0fd97a;
+    color: #1a7a38;
     font-weight: bold;
+}
+
+.gnex-dark .gnex-tick {
+    color: #57e389;
 }
 
 /* Buttons */
@@ -208,58 +215,16 @@
 
 .gnex-btn {
     padding: 6px 12px;
-    border: 2px solid transparent;
-    border-radius: 8px;
-    color: #dce7f6;
-    background-color: transparent;
-}
-
-.gnex-btn:hover {
-    background-color: #232c63;
-}
-
-.gnex-btn:focus {
-    border-color: #8fb4ff;
+    font-weight: normal;
 }
 
 .gnex-btn-main {
     padding: 6px 20px;
     font-weight: bold;
-    color: #131a45;
-    background-color: #dce7f6;
-}
-
-.gnex-btn-main:hover {
-    background-color: #ffffff;
-}
-
-.gnex-btn-main:focus {
-    border-color: #5b8cff;
-}
-
-.gnex-btn-busy {
-    color: #a3b0dc;
-    background-color: #232c63;
-}
-
-.gnex-btn-danger {
-    color: #ff9dbb;
 }
 
 .gnex-icon-btn {
-    padding: 6px;
-    border: 2px solid transparent;
-    border-radius: 8px;
-    color: #a3b0dc;
-}
-
-.gnex-icon-btn:hover {
-    color: #ffffff;
-    background-color: #232c63;
-}
-
-.gnex-icon-btn:focus {
-    border-color: #8fb4ff;
+    padding: 7px;
 }
 
 /* History */
@@ -269,7 +234,6 @@
 
 .gnex-history-day {
     padding: 10px 10px 4px 10px;
-    color: #a3b0dc;
 }
 
 .gnex-history-row {
@@ -278,15 +242,5 @@
 
 .gnex-history-open {
     padding: 7px 8px;
-    border: 2px solid transparent;
-    border-radius: 8px;
-    color: #ffffff;
-}
-
-.gnex-history-open:hover {
-    background-color: #232c63;
-}
-
-.gnex-history-open:focus {
-    border-color: #8fb4ff;
+    font-weight: normal;
 }
