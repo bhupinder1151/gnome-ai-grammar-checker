@@ -12,7 +12,7 @@ Corrects your English and explains your mistakes, from the top bar of your Ubunt
 
 ## Install
 
-You need GNOME @VERSIONS@.
+You need GNOME 46 to 50, for example Ubuntu 24.04, 25.10 or 26.04. To check yours, run `gnome-shell --version`.
 
 ```bash
 git clone https://github.com/bhupinder1151/gnome-ai-grammar-checker.git

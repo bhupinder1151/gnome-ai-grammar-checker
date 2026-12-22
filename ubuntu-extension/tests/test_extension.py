@@ -194,16 +194,16 @@ class Popup(Base):
         self.assertFalse(self.view(focused))
 
     def test_cancel(self):
-        FakeAI.delay = 0.6
+        FakeAI.delay = 1.5
         self.open(TYPED)
         self.view('(v._submit(), 0)')
         time.sleep(0.2)
-        shell.screenshot('waiting')
         self.assertEqual(self.status(), 'Asking Google Gemini…')
         self.assertEqual(self.view('v._clearBtn.label'), 'Cancel')
+        shell.screenshot('waiting')
         self.view('(v._onClear(), 0)')
         self.assertEqual(self.view('v._clearBtn.label'), 'Clear')
-        time.sleep(0.8)
+        time.sleep(1.8)
         self.assertFalse(self.view('v._result !== null'))
         self.assertEqual(self.view('v._entry.get_text()'), TYPED)
         self.assertFalse(os.path.exists(HISTORY), 'a cancelled correction was saved')
