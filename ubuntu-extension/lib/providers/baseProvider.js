@@ -10,13 +10,17 @@ export class BaseAIProvider {
      * @param {string} id - used for the 'active-provider' setting, the keyring and the `<id>-model` setting
      * @param {string} name - shown to the user
      * @param {string} baseUrl
+     * @param {string} keyUrl - where the user gets a key
+     * @param {string} privacyNote - what the service may do with the text
      */
-    constructor(id, name, baseUrl) {
+    constructor(id, name, baseUrl, keyUrl, privacyNote) {
         if (new.target === BaseAIProvider)
             throw new TypeError('Cannot construct BaseAIProvider instances directly');
         this.id = id;
         this.name = name;
         this.baseUrl = baseUrl;
+        this.keyUrl = keyUrl;
+        this.privacyNote = privacyNote;
         this._session = new Soup.Session();
     }
 
@@ -28,8 +32,8 @@ export class BaseAIProvider {
         throw new Error('complete() must be implemented by provider');
     }
 
-    /** Resolves if the key works, rejects with a readable error if not. */
-    async testKey(_apiKey, { model: _model } = {}) {
+    /** Resolves if the key works, rejects with a readable error if not. `badKey` is set if the key is the reason. */
+    async testKey(_apiKey, { model: _model, cancellable: _cancellable } = {}) {
         throw new Error('testKey() must be implemented by provider');
     }
 
@@ -45,7 +49,7 @@ export class BaseAIProvider {
         switch (status) {
         case 401:
         case 403:
-            return new Error(`${this.name} did not accept your API key. Check it in Settings.`);
+            return Object.assign(new Error(`${this.name} did not accept your API key. Check it in Settings.`), { badKey: true });
         case 402:
             return new Error(`${this.name} says your account is out of credit.`);
         case 404:

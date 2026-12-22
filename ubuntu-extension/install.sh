@@ -3,7 +3,7 @@
 set -euo pipefail
 
 source=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-uuid=gnex-grammar-assistant@bhupinder1151.github.io
+uuid=ai-grammar-checker@bhupinder1151.github.io
 target=$HOME/.local/share/gnome-shell/extensions/$uuid
 folders=(schemas lib ui icons)
 

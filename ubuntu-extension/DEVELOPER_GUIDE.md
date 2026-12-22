@@ -1,6 +1,6 @@
-# GNEX Grammar Assistant — Developer & Customization Guide
+# AI Grammar Checker — Developer & Customization Guide
 
-Welcome to the complete developer and maintenance handbook for **GNEX Grammar Assistant** (`gnex-grammar-assistant@bhupinder1151.github.io`).
+Welcome to the complete developer and maintenance handbook for **AI Grammar Checker** (`ai-grammar-checker@bhupinder1151.github.io`).
 
 This guide explains:
 1. **[Where and What to Edit](#where-and-what-to-edit)** — Complete map of every component (icons, text box, buttons, cards, diffs, settings, AI prompts).
@@ -145,7 +145,7 @@ To watch live logs as you click buttons or press shortcuts:
 ```bash
 journalctl /usr/bin/gnome-shell -f -o cat
 ```
-Or filter specifically for GNEX Grammar Assistant messages:
+Or filter specifically for AI Grammar Checker messages:
 ```bash
 journalctl /usr/bin/gnome-shell -f -o cat | grep -i -E "grammar|gemini"
 ```
@@ -153,7 +153,7 @@ journalctl /usr/bin/gnome-shell -f -o cat | grep -i -E "grammar|gemini"
 ### Testing the Preferences Window
 Open the GTK4/Libadwaita settings dialog anytime from your terminal:
 ```bash
-gnome-extensions prefs gnex-grammar-assistant@bhupinder1151.github.io
+gnome-extensions prefs ai-grammar-checker@bhupinder1151.github.io
 ```
 
 ### Inspecting Local Data
@@ -186,7 +186,7 @@ The official review team at [extensions.gnome.org (EGO)](https://extensions.gnom
   - Destroy top panel indicator (`this._indicator.destroy()`).
   - Disconnect all GSettings change signals.
   - Cancel any pending `GLib.timeout_add` timers.
-* [x] **UUID Integrity**: UUID must match the directory name and metadata: `gnex-grammar-assistant@bhupinder1151.github.io`.
+* [x] **UUID Integrity**: UUID must match the directory name and metadata: `ai-grammar-checker@bhupinder1151.github.io`.
 * [x] **No Plaintext Passwords in GSettings**: Handled via `Secret.password_store` in GNOME Keyring.
 
 ### 2. Version
@@ -201,13 +201,13 @@ cd ubuntu-extension
 ```
 
 This generates:
-`gnex-grammar-assistant@bhupinder1151.github.io.shell-extension.zip`
+`ai-grammar-checker@bhupinder1151.github.io.shell-extension.zip`
 
 It verifies that all necessary subdirectories (`lib/`, `ui/`, `icons/`, `schemas/`, `stylesheet.css`) are bundled into the root of the archive without unwanted git or temporary files.
 
 ### 4. Submitting to GNOME Extensions Store
 1. Go to [https://extensions.gnome.org/upload/](https://extensions.gnome.org/upload/).
 2. Log in with your account.
-3. Upload `gnex-grammar-assistant@bhupinder1151.github.io.shell-extension.zip`.
-4. Provide the GitHub repository URL (`https://github.com/bhupinder1151/gnex-grammar-assistant`).
+3. Upload `ai-grammar-checker@bhupinder1151.github.io.shell-extension.zip`.
+4. Provide the GitHub repository URL (`https://github.com/bhupinder1151/gnome-ai-grammar-checker`).
 5. Submit for review! (Review usually takes 2–5 days).

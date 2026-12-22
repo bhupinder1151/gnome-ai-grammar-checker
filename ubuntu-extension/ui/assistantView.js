@@ -76,8 +76,10 @@ export class AssistantView {
         });
         text.connect('text-changed', () => {
             this._queueFit();
-            if (!this._result && !this._cancellable)
+            if (!this._result && !this._cancellable) {
                 this._showHint();
+                this._update();
+            }
         });
         text.connect('cursor-changed', () => this._scrollToCursor());
         text.connect('key-focus-in', () => this._sheet.add_style_class_name('gnex-sheet-focused'));
@@ -136,13 +138,14 @@ export class AssistantView {
             return btn;
         };
 
+        this._pasteBtn = button('Use selected text', 'gnex-btn', () => this._onPaste());
         this._clearBtn = button('Clear', 'gnex-btn', () => this._onClear());
         this._editBtn = button('Edit', 'gnex-btn', () => this._onEdit());
         this._marksBtn = button('Hide marks', 'gnex-btn', () => this._onToggleMarks());
         this._submitBtn = button('Correct', 'gnex-btn gnex-btn-main', () => this._submit());
         this._copyBtn = button('Copy', 'gnex-btn gnex-btn-main', () => this._copy(this._copyBtn, this._result.correctedText));
 
-        for (const btn of [this._clearBtn, this._editBtn, this._marksBtn])
+        for (const btn of [this._pasteBtn, this._clearBtn, this._editBtn, this._marksBtn])
             row.add_child(btn);
         row.add_child(new St.Widget({ x_expand: true }));
         row.add_child(this._submitBtn);
@@ -202,6 +205,9 @@ export class AssistantView {
         else
             this._submitBtn.remove_style_class_name('gnex-btn-busy');
         this._clearBtn.set_label(busy ? 'Cancel' : 'Clear');
+        const empty = !busy && !done && this._entry.get_text() === '';
+        this._pasteBtn.visible = empty;
+        this._clearBtn.visible = !empty || this._drafts.length > 0;
 
         this._copyBtn.visible = done;
         this._editBtn.visible = done;
@@ -260,7 +266,7 @@ export class AssistantView {
         } catch (error) {
             if (cancellable.is_cancelled())
                 return;
-            console.error('[GrammarAssistant] Error correcting text:', error);
+            console.error('[AIGrammarChecker] Error correcting text:', error);
             this._cancellable = null;
             this._update();
             this._setStatus(error.message || 'Something went wrong. Try again.', true);
@@ -402,6 +408,22 @@ export class AssistantView {
         this.focusInput();
     }
 
+    /** Reads the selected or copied text. Only on a click, because it may be private. */
+    async _onPaste() {
+        const clipboard = St.Clipboard.get_default();
+        for (const type of [St.ClipboardType.PRIMARY, St.ClipboardType.CLIPBOARD]) {
+            const text = await new Promise(resolve => clipboard.get_text(type, (_clipboard, content) => resolve(content)));
+            if (this._destroyed || !this._pasteBtn.visible)
+                return; // something else is on the sheet by now
+            if (text?.trim()) {
+                this._entry.set_text(text.trim());
+                this.focusInput();
+                return;
+            }
+        }
+        this._setStatus('Select or copy some text first.', true);
+    }
+
     _copy(button, text) {
         St.Clipboard.get_default().set_text(St.ClipboardType.CLIPBOARD, text);
         this._resetCopyLabel();
@@ -424,6 +446,7 @@ export class AssistantView {
     }
 
     destroy() {
+        this._destroyed = true;
         this._cancelRequest();
         this._resetCopyLabel();
         if (this._fitIdleId) {

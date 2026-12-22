@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Repository
 
-GNEX Grammar Assistant is planned as a monorepo (see `agents.md`), but only `ubuntu-extension/` exists so far: a GNOME Shell 46 extension for Ubuntu 24.04, written in GJS with ES modules. The `website/`, `app/` and root `README.md` mentioned in `agents.md` have not been created.
+AI Grammar Checker is planned as a monorepo (see `agents.md`), but only `ubuntu-extension/` exists so far: a GNOME Shell 46 extension for Ubuntu 24.04, written in GJS with ES modules. The `website/`, `app/` and root `README.md` mentioned in `agents.md` have not been created.
 
 Project rules from `agents.md`: never hardcode or log API keys, keep history strictly local, and keep API calls, UI rendering and storage in separate modules.
 
@@ -25,13 +25,13 @@ gjs -m tests/markup.test.js     # JS tests without Docker (also prompt and http)
 
 ./pack.sh      # build <UUID>.shell-extension.zip for extensions.gnome.org
 
-gnome-extensions prefs gnex-grammar-assistant@bhupinder1151.github.io
+gnome-extensions prefs ai-grammar-checker@bhupinder1151.github.io
 journalctl /usr/bin/gnome-shell -f -o cat | grep -iE "grammar|gemini"
 ```
 
 - **`reload.sh` does not pick up JS changes to already loaded modules.** GNOME Shell loads `extension.js` with a plain `import(uri)`, which is cached for the life of the shell process. CSS changes do apply. For changes to `extension.js`, `lib/` or `ui/`, restart the shell: `Alt+F2`, `r` on X11, or log out and in on Wayland.
 - A first install under a new UUID also needs a shell restart before `gnome-extensions enable` can find it.
-- `*.zip` and `schemas/gschemas.compiled` are generated and gitignored. `grammar-assistant@…zip` is from an older UUID; the current one is `gnex-grammar-assistant@…`.
+- `*.zip` and `schemas/gschemas.compiled` are generated and gitignored. `grammar-assistant@…zip` is from an older UUID; the current one is `ai-grammar-checker@…`.
 
 ## Architecture
 

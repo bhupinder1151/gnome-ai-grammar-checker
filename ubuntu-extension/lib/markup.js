@@ -161,15 +161,21 @@ export function toPangoMarkup(segments, showMarks) {
         if (!removed && !added)
             return segment.added;
 
+        const oldWords = removed && `<span ${REMOVED}>${escapeMarkup(removed)}</span>`;
+        const newWords = added && `<span ${ADDED}>${escapeMarkup(added)}</span>`;
         // Keep the spacing of whichever text is on the page.
-        const spacing = added ? segment.added : segment.removed;
-        const [lead] = spacing.match(/^\s*/);
-        const [trail] = spacing.match(/\s*$/);
-        const marks = [];
-        if (removed)
-            marks.push(`<span ${REMOVED}>${escapeMarkup(removed)}</span>`);
-        if (added)
-            marks.push(`<span ${ADDED}>${escapeMarkup(added)}</span>`);
-        return lead + marks.join(' ') + trail;
+        const [lead] = (added ? segment.added : segment.removed).match(/^\s*/);
+        const [trail] = (added ? segment.added : segment.removed).match(/\s*$/);
+        if (!removed || !added)
+            return lead + oldWords + newWords + trail;
+
+        // Punctuation joins the word before it, so 'office and' -> 'office, but'
+        // needs its space before the old word, and 'yes, my' -> 'yes but my' after it.
+        const removedLead = /^\s/.test(segment.removed);
+        if (removedLead && !lead)
+            return ` ${oldWords}${newWords}${trail}`;
+        if (!removedLead && lead)
+            return oldWords + lead + newWords + trail;
+        return `${lead}${oldWords} ${newWords}${trail}`;
     }).join('');
 }

@@ -2,7 +2,7 @@
 import glob, json, os, shutil, subprocess, time
 from gi.repository import Gio, GLib
 
-UUID = 'gnex-grammar-assistant@bhupinder1151.github.io'
+UUID = 'ai-grammar-checker@bhupinder1151.github.io'
 HOME = os.path.expanduser('~')
 OUTPUT = f'{HOME}/output'
 HISTORY = f'{HOME}/.local/share/grammar-assistant/history.json'
@@ -146,7 +146,7 @@ class Shell:
                 current = [line]
         blocks.append(current)
         return ['\n'.join(b[:6]) for b in blocks if b and f'extensions/{UUID}/' in '\n'.join(b)
-                or b and '[GrammarAssistant]' in b[0]]
+                or b and '[AIGrammarChecker]' in b[0]]
 
     def log_position(self):
         return os.path.getsize(LOG)

@@ -53,3 +53,9 @@ Changes made on the `auto-improve` branch, newest last. Decisions made without a
 - 04:03 Repeated the check with deliberate faults after those changes: 75 of 81 are caught, and the other 6 change nothing you could notice.
 - 04:06 Added a test that presses random buttons while answers arrive late. 13 different orders, about 1,950 actions, found no errors. Unreadable AI replies are now rejected twice as fast.
 - 04:11 Checked settings, storage and AI services with 11 deliberate faults. 8 were not caught, so they have tests now. Also corrected "1 free models available".
+
+## 22 Dec 2026, after the first-time user review
+- 16:56 New name: AI Grammar Checker. The internal storage names stay the same, so an existing history and key carry over.
+- 16:56 First-time setup: without a key, the popup shows two steps, a "Get free key" button and a field for the key.
+- 16:56 "Use selected text" puts the text you selected (or copied) in any app on the sheet. It is only read when you click, because the store does not allow a default shortcut that reads the clipboard.
+- 16:56 Marks have their spaces in the right place: "office ~~and~~, but" instead of "office~~and~~ , but".

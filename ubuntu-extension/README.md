@@ -1,4 +1,4 @@
-# GNEX Grammar Assistant — Ubuntu (GNOME Shell) Extension
+# AI Grammar Checker — Ubuntu (GNOME Shell) Extension
 
 A native GNOME Shell 46 extension for Ubuntu 24.04 LTS that provides quick, AI-powered grammar and writing corrections with encrypted API key management and offline local history.
 
@@ -31,7 +31,7 @@ cd ubuntu-extension
 ### Enable & Configure
 1. Open the Preferences window:
    ```bash
-   gnome-extensions prefs gnex-grammar-assistant@bhupinder1151.github.io
+   gnome-extensions prefs ai-grammar-checker@bhupinder1151.github.io
    ```
 2. Choose a **Service**: Google Gemini or OpenRouter.
 3. Paste your key from [Google AI Studio](https://aistudio.google.com/) or [OpenRouter](https://openrouter.ai/keys), then click **Save Key** (stored encrypted in GNOME Keyring).

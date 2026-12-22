@@ -53,7 +53,7 @@ ubuntu-extension/
 
 ### 1. `metadata.json`
 Tells GNOME Shell how to identify and load your extension:
-- `uuid`: A unique identifier formatted like an email (e.g. `gnex-grammar-assistant@yourdomain.org`).
+- `uuid`: A unique identifier formatted like an email (e.g. `ai-grammar-checker@yourdomain.org`).
 - `name`: Display name shown in Ubuntu Extension Manager.
 - `description`: Summary of what the extension does.
 - `shell-version`: Array of supported GNOME versions (e.g. `["46"]` for Ubuntu 24.04).
@@ -66,7 +66,7 @@ The main lifecycle module. It exports a default class extending `Extension`:
 import { Extension } from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
-export default class GrammarAssistantExtension extends Extension {
+export default class GrammarCheckerExtension extends Extension {
     enable() {
         // Called when extension is turned ON.
         // 1. Create panel button & popup menu.
@@ -91,7 +91,7 @@ Renders the Settings window using **GTK 4** and **Libadwaita** (`Adw`):
 import { ExtensionPreferences } from 'resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js';
 import Adw from 'gi://Adw';
 
-export default class GrammarAssistantPreferences extends ExtensionPreferences {
+export default class GrammarCheckerPreferences extends ExtensionPreferences {
     fillPreferencesWindow(window) {
         const page = new Adw.PreferencesPage();
         const group = new Adw.PreferencesGroup({ title: 'AI Configuration' });

@@ -18,7 +18,7 @@ const showToast = (window, title) => window.add_toast(new Adw.Toast({
     priority: Adw.ToastPriority.HIGH, // replaces the previous message instead of waiting for it
 }));
 
-export default class GrammarAssistantPreferences extends ExtensionPreferences {
+export default class GrammarCheckerPreferences extends ExtensionPreferences {
     fillPreferencesWindow(window) {
         const settings = this.getSettings();
         const secretService = new SecretService();
@@ -47,7 +47,7 @@ export default class GrammarAssistantPreferences extends ExtensionPreferences {
 
         const [gemini, openRouter] = ['gemini', 'openrouter'].map(id => providers.find(p => p.id === id));
         page.add(this._createProviderGroup(window, settings, secretService, gemini, {
-            description: 'Get a key at aistudio.google.com. With a free key, Google may use your text to improve its products.',
+            description: `Get a key at aistudio.google.com. ${gemini.privacyNote}`,
             modelRow: this._createChoiceRow(settings, 'gemini-model', {
                 title: 'Model',
                 subtitle: 'Flash Lite is cheapest',
@@ -55,7 +55,7 @@ export default class GrammarAssistantPreferences extends ExtensionPreferences {
             }),
         }));
         page.add(this._createProviderGroup(window, settings, secretService, openRouter, {
-            description: 'Get a key at openrouter.ai/keys. Most free models may store, train on or publish your text, so do not use them for private text.',
+            description: `Get a key at openrouter.ai/keys. ${openRouter.privacyNote}`,
             modelRow: this._createOpenRouterModelRow(window, settings, openRouter),
         }));
 
@@ -267,7 +267,7 @@ export default class GrammarAssistantPreferences extends ExtensionPreferences {
         secretService.getApiKey(provider.id).then(key => {
             if (key && !keyRow.get_text())
                 keyRow.set_text(key);
-        }).catch(err => console.error('[GrammarAssistant] Error reading the API key:', err));
+        }).catch(err => console.error('[AIGrammarChecker] Error reading the API key:', err));
         group.add(keyRow);
 
         const run = (button, action) => button.connect('clicked', async () => {

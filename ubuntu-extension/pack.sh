@@ -2,10 +2,10 @@
 set -e
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-UUID="gnex-grammar-assistant@bhupinder1151.github.io"
+UUID="ai-grammar-checker@bhupinder1151.github.io"
 
 echo "========================================================"
-echo "Packaging GNEX Grammar Assistant for GNOME Extension Store"
+echo "Packaging AI Grammar Checker for GNOME Extension Store"
 echo "UUID: ${UUID}"
 echo "========================================================"
 

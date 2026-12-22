@@ -321,6 +321,106 @@ class Robustness(Base):
         self.assertLess(self.view('v._sheet.get_vadjustment().value'), 5)
 
 
+class FirstUse(Base):
+    def setUp(self):
+        super().setUp()
+        for provider in ('gemini', 'openrouter'):
+            shell.js_async(f'T.ext._grammarService._secretService.clearApiKey("{provider}")')
+
+    def setup(self, code):
+        return shell.js(f'(v => {code})(T.ext._setupView)')
+
+    def test_setup_leads_to_the_first_correction(self):
+        self.open()
+        wait(lambda: self.setup('v.actor.mapped'), 'the setup')
+        shell.screenshot('setup')
+        self.assertFalse(self.view('v.actor.visible'))
+        self.assertTrue(shell.js('T.ext._setupView.actor.contains(global.stage.key_focus)'))
+        FakeAI.script = [(400, {'error': {'code': 400, 'message': 'API key not valid.'}})]
+        self.setup('(v._entry.set_text(" wrong "), v._saveBtn.emit("clicked", 0), 0)')
+        wait(lambda: 'did not accept' in self.setup('v._status.text'), 'the error')
+        self.assertIsNone(shell.js_async('T.ext._grammarService._secretService.getApiKey("gemini")'))
+        self.setup('(v._entry.set_text(" my-key "), v._saveBtn.emit("clicked", 0), 0)')
+        wait(lambda: self.view('v.actor.mapped'), 'the sheet')
+        self.assertEqual(shell.js_async('T.ext._grammarService._secretService.getApiKey("gemini")'), 'my-key')
+        self.assertEqual(self.setup('v._entry.text'), '')
+        self.correct()
+        self.assertEqual(self.status(), '4 changes')
+
+    def test_setup_follows_the_chosen_service(self):
+        shell.setting('active-provider', 'openrouter')
+        self.open()
+        wait(lambda: self.setup('v.actor.mapped'), 'the setup')
+        self.assertIn('OpenRouter', self.setup('v._title.text'))
+        shell.js('T.ext._indicator.menu.close(); 0')
+        self.save_key('openrouter', 'k')
+        self.open()
+        wait(lambda: self.view('v.actor.mapped'), 'the sheet')
+        self.assertFalse(self.setup('v.actor.visible'))
+
+    def test_history_works_without_a_key(self):
+        self.open()
+        wait(lambda: self.setup('v.actor.mapped'), 'the setup')
+        shell.js('T.ext._switchTab("history"); 0')
+        self.assertFalse(self.setup('v.actor.visible'))
+        self.assertTrue(shell.js('T.ext._historyView.actor.visible'))
+
+    def test_busy_service_does_not_stop_the_setup(self):
+        self.open()
+        wait(lambda: self.setup('v.actor.mapped'), 'the setup')
+        FakeAI.script = [(429, {})]
+        self.setup('(v._entry.set_text("k"), v._saveBtn.emit("clicked", 0), 0)')
+        wait(lambda: self.view('v.actor.mapped'), 'the sheet')
+
+    def test_empty_key(self):
+        self.open()
+        wait(lambda: self.setup('v.actor.mapped'), 'the setup')
+        self.setup('(v._saveBtn.emit("clicked", 0), 0)')
+        self.assertEqual(self.setup('v._status.text'), 'Paste your key first.')
+        self.assertEqual(FakeAI.requests, [])
+
+    def test_closing_while_the_key_is_checked(self):
+        FakeAI.delay = 0.5
+        self.open()
+        wait(lambda: self.setup('v.actor.mapped'), 'the setup')
+        self.setup('(v._entry.set_text("k"), v._saveBtn.emit("clicked", 0), 0)')
+        shell.disable()
+        time.sleep(0.8)
+
+
+class SelectedText(Base):
+    def select(self, text, kind='PRIMARY'):
+        shell.js(f'T.St.Clipboard.get_default().set_text(T.St.ClipboardType.{kind}, {json.dumps(text)}); 0')
+
+    def test_selected_text(self):
+        self.select('i has selected this')
+        self.select('copied', 'CLIPBOARD')
+        self.open()
+        self.assertEqual(self.view('v._entry.text'), '')  # never read without a click
+        self.assertTrue(self.view('v._pasteBtn.visible'))
+        shell.screenshot('empty-sheet')
+        self.view('(v._pasteBtn.emit("clicked", 0), 0)')
+        wait(lambda: self.view('v._entry.text') == 'i has selected this', 'the text')
+        self.assertFalse(self.view('v._pasteBtn.visible'))
+        self.assertTrue(self.view('v._clearBtn.visible'))
+        self.assertEqual(FakeAI.requests, [])
+
+    def test_copied_text_when_nothing_is_selected(self):
+        self.select('')
+        self.select('copied', 'CLIPBOARD')
+        self.open()
+        self.view('(v._pasteBtn.emit("clicked", 0), 0)')
+        wait(lambda: self.view('v._entry.text') == 'copied', 'the text')
+
+    def test_nothing_selected_or_copied(self):
+        self.select('')
+        self.select('', 'CLIPBOARD')
+        self.open()
+        self.view('(v._pasteBtn.emit("clicked", 0), 0)')
+        wait(lambda: self.status() == 'Select or copy some text first.', 'the message')
+
+
+
 class RandomUse(Base):
     def test_random_use(self):
         """Presses random buttons while answers arrive late. MONKEY_SEED tries another order."""
@@ -773,7 +873,7 @@ class Settings(Base):
         return subprocess.check_output(['gsettings', '--schemadir', f'{EXT_DIR}/schemas', 'get', SCHEMA, key], text=True).strip()
 
     def test_choices_are_saved(self):
-        wait(lambda: shell.js('global.get_window_actors().some(a => a.mapped && a.meta_window.title?.includes("GNEX"))'),
+        wait(lambda: shell.js('global.get_window_actors().some(a => a.mapped && a.meta_window.title?.includes("AI Grammar Checker"))'),
              'the window to show', 10)
         time.sleep(0.5)
         shell.screenshot('settings')

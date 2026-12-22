@@ -16,6 +16,24 @@ export class GrammarService {
         return this._providerFactory.getProvider(this._settings.get_string('active-provider'));
     }
 
+    /** Whether the chosen service has a saved key. */
+    async hasKey() {
+        return await this._secretService.getApiKey(this.provider.id) !== null;
+    }
+
+    /** Saves a key for the chosen service, unless the service says it is wrong. */
+    async saveKey(apiKey, cancellable) {
+        const { provider } = this;
+        try {
+            await provider.testKey(apiKey, { model: this._settings.get_string(`${provider.id}-model`), cancellable });
+        } catch (error) {
+            // A busy service or no internet says nothing about the key.
+            if (error.badKey || cancellable.is_cancelled())
+                throw error;
+        }
+        await this._secretService.saveApiKey(provider.id, apiKey);
+    }
+
     /** @returns {Promise<{entry: object, saved: boolean}>} the history entry, and whether it was saved */
     async fixGrammar(text, cancellable = null) {
         const provider = this.provider;

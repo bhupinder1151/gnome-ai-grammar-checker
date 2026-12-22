@@ -212,7 +212,7 @@ export class HistoryView {
         try {
             await action();
         } catch (error) {
-            console.error('[GrammarAssistant] Error updating history:', error);
+            console.error('[AIGrammarChecker] Error updating history:', error);
         }
         await this.refresh(true);
     }

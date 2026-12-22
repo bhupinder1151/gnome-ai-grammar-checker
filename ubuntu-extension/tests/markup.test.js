@@ -77,6 +77,13 @@ test('does not strike or bold the spaces around words', () => {
     for (const [a, b] of [['I go to to school', 'I go to school'], ['I go school', 'I go to school'], ['a b', 'a new long b']])
         equal(/<span[^>]*>\s|\s<\/span>/.test(toPangoMarkup(diffTexts(a, b), true)), false);
 });
+test('puts spaces where they belong', () => {
+    const plain = (a, b) => toPangoMarkup(diffTexts(a, b), true).replace(/<span[^>]*line-through[^>]*>|<span[^>]*strikethrough[^>]*>/g, '[').replace(/<span[^>]*>/g, '*').replace(/<\/span>/g, '|');
+    equal(plain('the office and my', 'the office, but my'), 'the office [and|*, but| my');
+    equal(plain('yes, my', 'yes but my'), 'yes[,| *but| my');
+    equal(plain('I go home', 'I went home'), 'I [go| *went| home');
+    equal(plain('one\n\ntwo x', 'one\n\nten x'), 'one\n\n[two| *ten| x');
+});
 test('marks a few changes in a very long text', () => {
     const words = Array.from({ length: 4000 }, (_, i) => `word${i}`);
     const changed = words.map((word, i) => i % 200 === 5 ? 'new' : word);

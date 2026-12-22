@@ -7,7 +7,7 @@
 # Needs an X11 display (or Xwayland).
 set -euo pipefail
 repo=$(cd "$(dirname "$0")/.." && pwd)
-image=gnex-grammar-assistant-test:24.04
+image=ai-grammar-checker-test:24.04
 docker build -q -t "$image" "$repo/tests" >/dev/null
 
 # Lets the container open a window. The copy is needed because the user inside
@@ -21,7 +21,7 @@ chmod 644 "$cookie"
 number=${DISPLAY#*:}; number=${number%%.*}
 
 # --ipc=host: the window is drawn through memory shared with the X server.
-docker run --rm --init --ipc=host --name gnex-grammar-assistant-app \
+docker run --rm --init --ipc=host --name ai-grammar-checker-app \
     -e DISPLAY=":$number" -e XAUTHORITY=/tmp/xauthority -e OPENROUTER_API_KEY -e APP_SIZE \
     -v "/tmp/.X11-unix/X$number:/tmp/.X11-unix/X$number" -v "$cookie":/tmp/xauthority:ro \
     -v "$repo":/src:ro "$image" bash /src/tests/session.sh --app

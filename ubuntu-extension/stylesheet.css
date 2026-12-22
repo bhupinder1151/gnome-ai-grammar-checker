@@ -1,5 +1,5 @@
 /*
- * GNEX Grammar Assistant: a proofreader's sheet.
+ * AI Grammar Checker: a proofreader's sheet.
  *
  * Night navy  #131a45  popup          Ink        #1a2354  writing, new words
  * Slate navy  #232c63  hover          Raspberry  #b3124c  struck words (lib/markup.js)
@@ -141,6 +141,46 @@
 
 .gnex-sheet-btn:focus {
     border-color: #1a2354;
+}
+
+/* First-time setup */
+.gnex-setup {
+    spacing: 10px;
+    padding: 18px;
+    background-color: #dce7f6;
+    border-radius: 4px;
+}
+
+.gnex-setup-title {
+    color: #1a2354;
+    font-size: 14pt;
+    font-weight: bold;
+}
+
+.gnex-setup-entry {
+    padding: 8px 10px;
+    border: 2px solid #56638f;
+    border-radius: 6px;
+    color: #1a2354;
+    background-color: #ffffff;
+    caret-color: #b3124c;
+}
+
+.gnex-setup-entry:focus {
+    border-color: #1a2354;
+    box-shadow: none;
+}
+
+.gnex-setup-entry StLabel.hint-text {
+    color: #56638f;
+}
+
+.gnex-setup-entry StIcon.peek-password {
+    color: #1a2354;
+}
+
+.gnex-setup-privacy {
+    color: #45527f;
 }
 
 /* Status */

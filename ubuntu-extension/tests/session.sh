@@ -6,7 +6,7 @@ export XDG_RUNTIME_DIR=/tmp/run XDG_CURRENT_DESKTOP=GNOME
 mkdir -p -m 700 "$XDG_RUNTIME_DIR"
 mkdir -p ~/output
 
-uuid=gnex-grammar-assistant@bhupinder1151.github.io
+uuid=ai-grammar-checker@bhupinder1151.github.io
 target=~/.local/share/gnome-shell/extensions/$uuid
 mkdir -p "$target"
 (cd /src && cp -r metadata.json extension.js prefs.js stylesheet.css schemas lib ui icons "$target"/)
@@ -27,7 +27,7 @@ inside() {
         exec python3 -B /src/tests/test_extension.py "$@"
     fi
     if [ -n "${OPENROUTER_API_KEY:-}" ]; then
-        printf %s "$OPENROUTER_API_KEY" | secret-tool store --label='Grammar Assistant API Key (openrouter)' \
+        printf %s "$OPENROUTER_API_KEY" | secret-tool store --label='AI Grammar Checker API key (openrouter)' \
             xdg:schema org.gnome.shell.extensions.bhupinder1151.grammar_assistant provider openrouter
         gsettings --schemadir "$target/schemas" set org.gnome.shell.extensions.bhupinder1151.grammar-assistant active-provider openrouter
         unset OPENROUTER_API_KEY

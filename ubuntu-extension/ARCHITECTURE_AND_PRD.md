@@ -2,7 +2,7 @@
 
 > **Original design document.** The finished code differs in file names, interfaces, models and prompt. For how it works now, see the [Developer Guide](DEVELOPER_GUIDE.md).
 
-## Project: Ubuntu GNEX Grammar Assistant Extension
+## Project: AI Grammar Checker Extension
 **Repository Component**: `ubuntu-extension/`  
 **Target Platform**: Ubuntu 24.04 LTS (GNOME Shell 46)  
 **Status**: Initial Architecture & Design Phase  
@@ -11,7 +11,7 @@
 
 ## 1. Executive Summary & Goals
 
-The **Ubuntu GNEX Grammar Assistant Extension** is a native GNOME desktop extension that provides instant, chat-driven grammar and writing corrections. 
+The **AI Grammar Checker Extension** is a native GNOME desktop extension that provides instant, chat-driven grammar and writing corrections. 
 
 ### Core User Journey
 1. The user clicks an indicator icon in the Ubuntu top panel (or triggers a global hotkey such as `Super+Alt+G`).

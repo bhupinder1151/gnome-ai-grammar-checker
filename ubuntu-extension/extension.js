@@ -11,8 +11,9 @@ import Shell from 'gi://Shell';
 import { GrammarService } from './lib/grammarService.js';
 import { AssistantView } from './ui/assistantView.js';
 import { HistoryView } from './ui/historyView.js';
+import { SetupView } from './ui/setupView.js';
 
-export default class GrammarAssistantExtension extends Extension {
+export default class GrammarCheckerExtension extends Extension {
     enable() {
         this._settings = this.getSettings();
         this._grammarService = new GrammarService(this._settings);
@@ -41,7 +42,7 @@ export default class GrammarAssistantExtension extends Extension {
             if (!isOpen)
                 return;
             if (this._currentTab === 'assistant')
-                this._assistantView.focusInput();
+                this._showSheetOrSetup();
             else
                 this._historyView.refresh(); // Settings may have cleared it
         });
@@ -77,10 +78,7 @@ export default class GrammarAssistantExtension extends Extension {
             x_expand: true,
             x_align: Clutter.ActorAlign.END,
         });
-        settingsBtn.connect('clicked', () => {
-            this._indicator.menu.close();
-            this.openPreferences();
-        });
+        settingsBtn.connect('clicked', () => this._openSettings());
         header.add_child(settingsBtn);
         mainContainer.add_child(header);
 
@@ -93,6 +91,16 @@ export default class GrammarAssistantExtension extends Extension {
         if (this._sheetState)
             this._assistantView.restore(this._sheetState);
         mainContainer.add_child(this._assistantView.actor);
+
+        this._setupView = new SetupView(this._grammarService, {
+            onSaved: () => this._setSetupNeeded(false),
+            onOpenUrl: url => {
+                this._indicator.menu.close();
+                Gio.AppInfo.launch_default_for_uri(url, global.create_app_launch_context(0, -1));
+            },
+            onOpenSettings: () => this._openSettings(),
+        });
+        mainContainer.add_child(this._setupView.actor);
 
         this._historyView = new HistoryView(this._grammarService.historyService, (entry, entries) => {
             this._assistantView.showEntry(entry, entries);
@@ -110,6 +118,7 @@ export default class GrammarAssistantExtension extends Extension {
         menuSection.addMenuItem(menuItem);
 
         this._indicator.menu.addMenuItem(menuSection);
+        this._setupNeeded = false;
         this._switchTab('assistant');
     }
 
@@ -122,12 +131,42 @@ export default class GrammarAssistantExtension extends Extension {
                 btn.remove_style_class_name('gnex-tab-active');
         }
 
-        this._assistantView.actor.visible = tab === 'assistant';
         this._historyView.actor.visible = tab === 'history';
         if (tab === 'history')
             this._historyView.refresh();
-        else if (this._indicator.menu.isOpen)
-            this._assistantView.focusInput();
+        this._setSetupNeeded(this._setupNeeded);
+    }
+
+    _setSetupNeeded(needed) {
+        this._setupNeeded = needed;
+        const onSheetTab = this._currentTab === 'assistant';
+        this._assistantView.actor.visible = onSheetTab && !needed;
+        this._setupView.actor.visible = onSheetTab && needed;
+        if (onSheetTab && this._indicator.menu.isOpen)
+            (needed ? this._setupView : this._assistantView).focusInput();
+    }
+
+    /** Shows the setup if the chosen service has no key. */
+    async _showSheetOrSetup() {
+        this._setSetupNeeded(this._setupNeeded);
+        const setupView = this._setupView;
+        let needed = false;
+        try {
+            needed = !await this._grammarService.hasKey();
+        } catch (error) {
+            // The sheet explains it when the user asks for a correction.
+            console.error('[AIGrammarChecker] Error reading the API key:', error);
+        }
+        if (this._setupView !== setupView)
+            return; // disabled in the meantime
+        setupView.refresh();
+        if (needed !== this._setupNeeded)
+            this._setSetupNeeded(needed);
+    }
+
+    _openSettings() {
+        this._indicator.menu.close();
+        this.openPreferences();
     }
 
     disable() {
@@ -140,6 +179,8 @@ export default class GrammarAssistantExtension extends Extension {
         this._assistantView = null;
         this._historyView.destroy();
         this._historyView = null;
+        this._setupView.destroy();
+        this._setupView = null;
         this._indicator.destroy();
         this._indicator = null;
 

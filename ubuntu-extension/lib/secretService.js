@@ -18,7 +18,7 @@ export class SecretService {
     /** @param {string} provider - ID of the AI service, such as 'gemini' */
     async saveApiKey(provider, apiKey) {
         await Secret.password_store(this._schema, { provider }, Secret.COLLECTION_DEFAULT,
-            `Grammar Assistant API Key (${provider})`, apiKey, null);
+            `AI Grammar Checker API key (${provider})`, apiKey, null);
     }
 
     /** @returns {Promise<string|null>} null if no key is saved */

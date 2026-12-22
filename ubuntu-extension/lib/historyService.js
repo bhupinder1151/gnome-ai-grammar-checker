@@ -30,7 +30,7 @@ export class HistoryService {
                 this._dirFile.make_directory_with_parents(null);
             } catch (e) {
                 if (!e.matches(Gio.IOErrorEnum, Gio.IOErrorEnum.EXISTS)) {
-                    console.error('[GrammarAssistant] Failed to create data directory:', e);
+                    console.error('[AIGrammarChecker] Failed to create data directory:', e);
                 }
             }
         }
@@ -41,7 +41,7 @@ export class HistoryService {
         try {
             return this._parse(await this._read()).filter(isUsable);
         } catch (error) {
-            console.error('[GrammarAssistant] Error loading history:', error);
+            console.error('[AIGrammarChecker] Error loading history:', error);
             return [];
         }
     }
@@ -81,7 +81,7 @@ export class HistoryService {
             try {
                 entries = this._parse(json);
             } catch (error) {
-                console.error('[GrammarAssistant] The history is damaged:', error);
+                console.error('[AIGrammarChecker] The history is damaged:', error);
                 entries = null;
             }
             // Saving would lose whatever cannot be used, so keep the old file.
@@ -111,7 +111,7 @@ export class HistoryService {
             await this._change(entries => [entry, ...entries].slice(0, this._getMaxItems()));
             return { entry, saved: true };
         } catch (error) {
-            console.error('[GrammarAssistant] Error saving to history:', error);
+            console.error('[AIGrammarChecker] Error saving to history:', error);
             return { entry, saved: false };
         }
     }

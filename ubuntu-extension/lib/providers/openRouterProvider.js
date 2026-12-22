@@ -13,7 +13,8 @@ const AUTOMATIC_MODELS = [
 
 export class OpenRouterProvider extends BaseAIProvider {
     constructor() {
-        super('openrouter', 'OpenRouter', 'https://openrouter.ai/api/v1');
+        super('openrouter', 'OpenRouter', 'https://openrouter.ai/api/v1', 'https://openrouter.ai/keys',
+            'Most free models may store, train on or publish your text. Do not use them for private text.');
     }
 
     async complete(prompt, text, apiKey, { model, cancellable } = {}) {
@@ -57,8 +58,8 @@ export class OpenRouterProvider extends BaseAIProvider {
     }
 
     // Checks the key itself, so it does not use up a free request.
-    async testKey(apiKey) {
-        await this._request('GET', '/key', { headers: { Authorization: `Bearer ${apiKey}` } });
+    async testKey(apiKey, { cancellable } = {}) {
+        await this._request('GET', '/key', { headers: { Authorization: `Bearer ${apiKey}` }, cancellable });
     }
 
     /** Free text models available now. This list is public and needs no key. */

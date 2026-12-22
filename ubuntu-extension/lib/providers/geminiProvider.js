@@ -19,7 +19,8 @@ const REFUSALS = ['SAFETY', 'PROHIBITED_CONTENT', 'BLOCKLIST', 'SPII', 'RECITATI
 
 export class GeminiProvider extends BaseAIProvider {
     constructor() {
-        super('gemini', 'Google Gemini', 'https://generativelanguage.googleapis.com/v1beta');
+        super('gemini', 'Google Gemini', 'https://generativelanguage.googleapis.com/v1beta', 'https://aistudio.google.com/apikey',
+            'With a free key, Google may use your text to improve its products. Do not use it for private text.');
     }
 
     async complete(prompt, text, apiKey, { model, cancellable } = {}) {
@@ -48,8 +49,8 @@ export class GeminiProvider extends BaseAIProvider {
         return { text: reply, model };
     }
 
-    async testKey(apiKey, { model } = {}) {
-        await this._generate(usableModel(model), apiKey, null, {
+    async testKey(apiKey, { model, cancellable } = {}) {
+        await this._generate(usableModel(model), apiKey, cancellable, {
             contents: [{ role: 'user', parts: [{ text: 'Respond with OK.' }] }],
             generationConfig: { maxOutputTokens: 120 },
         });
